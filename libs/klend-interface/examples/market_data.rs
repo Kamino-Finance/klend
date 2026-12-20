@@ -18,10 +18,9 @@ use klend_interface::{
     state::{LendingMarket, Reserve},
     Fraction, KLEND_PROGRAM_ID,
 };
-use solana_account::ReadableAccount;
 use solana_client::{
     rpc_client::RpcClient,
-    rpc_config::RpcProgramAccountsConfig,
+    rpc_config::{RpcAccountInfoConfig, RpcProgramAccountsConfig, UiAccountEncoding},
     rpc_filter::{Memcmp, RpcFilterType},
 };
 use solana_pubkey::Pubkey;
@@ -44,10 +43,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         RpcFilterType::Memcmp(Memcmp::new_raw_bytes(32, market_pubkey.to_bytes().to_vec())),
         RpcFilterType::DataSize(8616), // Reserve account size
     ];
-    let accounts = rpc_client.get_program_accounts_with_config(
+    let accounts = rpc_client.get_program_ui_accounts_with_config(
         &KLEND_PROGRAM_ID,
         RpcProgramAccountsConfig {
             filters: Some(filters),
+            account_config: RpcAccountInfoConfig {
+                encoding: Some(UiAccountEncoding::Base64),
+                ..Default::default()
+            },
             ..Default::default()
         },
     )?;
@@ -55,7 +58,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // --- 3. Parse each reserve and print key metrics -------------------------------------
 
     for (pubkey, account) in &accounts {
-        let reserve = klend_interface::from_account_data::<Reserve>(account.data())?;
+        let data = account
+            .data
+            .decode()
+            .ok_or("cannot decode the account data")?;
+        let reserve = klend_interface::from_account_data::<Reserve>(&data)?;
 
         let borrowed: f64 =
             Fraction::from_bits(u128::from(reserve.liquidity.borrowed_amount_sf)).to_num();

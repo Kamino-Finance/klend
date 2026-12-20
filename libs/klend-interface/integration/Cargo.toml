@@ -1,0 +1,38 @@
+# klend-interface's integration tests: instructions built with the interface, run on the compiled
+# klend program (`target/sbf-test/kamino_lending.so` from `make sbf`, SBPF v3) in LiteSVM.
+#
+# Own workspace, lockfile and toolchain: LiteSVM 0.18 (the first to run SBPF v3 is 0.16) embeds
+# Agave 4.3, pins its Solana crates with `~` and `=`, and needs Rust 1.97.1. The tests use the Solana 4
+# types, the same as klend-interface's.
+[workspace]
+
+[package]
+name = "klend-interface-integration-tests"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+# CI: the dev profile without debug info, as in klend-interface.
+[profile.ci]
+inherits = "dev"
+debug = false
+incremental = false
+
+[dev-dependencies]
+klend-interface = { path = ".." }
+litesvm = "=0.18.2"
+# The Solana 4 crates, at the versions LiteSVM 0.18.2 takes.
+solana-account = "4.3.0"
+solana-clock = "~3.2.0"
+solana-instruction = "~3.5.1"
+solana-keypair = "3.1.2"
+solana-pubkey = "4"
+solana-program-pack = "3"
+solana-signer = "3.0.1"
+solana-system-interface = { version = "3.2.0", features = ["bincode"] }
+solana-transaction = { version = "4.1.5", features = ["wincode"] }
+# A Solana 3 crate: its `Pubkey` and `Instruction` are the same types as the Solana 4 ones.
+spl-token-interface = "2"
+borsh = { version = "1", features = ["derive"] }
+bytemuck = { version = "1", features = ["derive", "min_const_generics"] }
+sha2 = "0.10"

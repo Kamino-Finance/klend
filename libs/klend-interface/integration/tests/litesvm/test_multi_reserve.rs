@@ -1,21 +1,19 @@
-use solana_sdk::{signature::Keypair, signer::Signer, transaction::Transaction};
+use solana_keypair::Keypair;
+use solana_signer::Signer;
+use solana_transaction::Transaction;
 
 use super::{
-    pyth,
+    scope,
     setup::{self, build_obligation_info, build_reserve_info, build_reserve_info_for},
 };
 
 /// Create a second reserve (reserve B) in the same lending market as the test env.
-/// Returns (reserve_keypair, liquidity_mint, pyth_oracle).
+/// Returns (reserve_keypair, liquidity_mint, scope_prices).
 fn add_second_reserve(
     env: &mut setup::TestEnv,
-) -> (
-    Keypair,
-    solana_sdk::pubkey::Pubkey,
-    solana_sdk::pubkey::Pubkey,
-) {
+) -> (Keypair, solana_pubkey::Pubkey, solana_pubkey::Pubkey) {
     let liquidity_mint_b = setup::create_mint(&mut env.svm, &env.admin, 6);
-    let pyth_oracle_b = pyth::create_pyth_price_account(&mut env.svm, 1.0);
+    let scope_prices_b = scope::create_scope_prices_account(&mut env.svm, 1.0);
     let reserve_b = Keypair::new();
 
     setup::init_reserve(
@@ -30,17 +28,17 @@ fn add_second_reserve(
         &env.admin,
         &env.lending_market.pubkey(),
         &reserve_b.pubkey(),
-        &pyth_oracle_b,
+        &scope_prices_b,
     );
 
-    (reserve_b, liquidity_mint_b, pyth_oracle_b)
+    (reserve_b, liquidity_mint_b, scope_prices_b)
 }
 
 /// Deposit into reserve A via the obligation.
 fn deposit_to_reserve_a(
     env: &mut setup::TestEnv,
     user: &Keypair,
-    obligation: &solana_sdk::pubkey::Pubkey,
+    obligation: &solana_pubkey::Pubkey,
     amount: u64,
 ) {
     let user_source =
@@ -60,7 +58,7 @@ fn deposit_to_reserve_a(
         user.pubkey(),
         &reserve_info,
         &obligation_info,
-        &[reserve_info.clone()],
+        std::slice::from_ref(&reserve_info),
         user_source,
         amount,
         None,
@@ -77,7 +75,7 @@ fn deposit_to_reserve_a(
 #[test]
 fn test_borrow_multi_reserve() {
     let mut env = setup::setup_full_env();
-    let (reserve_b, liquidity_mint_b, pyth_oracle_b) = add_second_reserve(&mut env);
+    let (reserve_b, liquidity_mint_b, scope_prices_b) = add_second_reserve(&mut env);
     let (user, obligation) = setup::create_user_and_obligation(&mut env);
 
     // Deposit into reserve A
@@ -93,7 +91,7 @@ fn test_borrow_multi_reserve() {
         &reserve_b.pubkey(),
         &env.lending_market.pubkey(),
         &liquidity_mint_b,
-        &pyth_oracle_b,
+        &scope_prices_b,
     );
 
     let obligation_info = klend_interface::helpers::ObligationInfo {
@@ -128,7 +126,7 @@ fn test_borrow_multi_reserve() {
 #[test]
 fn test_withdraw_multi_reserve() {
     let mut env = setup::setup_full_env();
-    let (reserve_b, liquidity_mint_b, pyth_oracle_b) = add_second_reserve(&mut env);
+    let (reserve_b, liquidity_mint_b, scope_prices_b) = add_second_reserve(&mut env);
     let (user, obligation) = setup::create_user_and_obligation(&mut env);
 
     // Deposit into reserve A
@@ -144,7 +142,7 @@ fn test_withdraw_multi_reserve() {
         &reserve_b.pubkey(),
         &env.lending_market.pubkey(),
         &liquidity_mint_b,
-        &pyth_oracle_b,
+        &scope_prices_b,
     );
 
     let obligation_info_deposit = klend_interface::helpers::ObligationInfo {
@@ -207,7 +205,7 @@ fn test_withdraw_multi_reserve() {
 #[test]
 fn test_repay_multi_reserve() {
     let mut env = setup::setup_full_env();
-    let (reserve_b, liquidity_mint_b, pyth_oracle_b) = add_second_reserve(&mut env);
+    let (reserve_b, liquidity_mint_b, scope_prices_b) = add_second_reserve(&mut env);
     let (user, obligation) = setup::create_user_and_obligation(&mut env);
 
     // Deposit into reserve A
@@ -222,7 +220,7 @@ fn test_repay_multi_reserve() {
         &reserve_b.pubkey(),
         &env.lending_market.pubkey(),
         &liquidity_mint_b,
-        &pyth_oracle_b,
+        &scope_prices_b,
     );
 
     let obligation_info_deposit = klend_interface::helpers::ObligationInfo {

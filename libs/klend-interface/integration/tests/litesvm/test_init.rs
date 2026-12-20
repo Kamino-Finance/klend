@@ -1,5 +1,8 @@
 use klend_interface::{pda, KLEND_PROGRAM_ID};
-use solana_sdk::{pubkey::Pubkey, signature::Keypair, signer::Signer, transaction::Transaction};
+use solana_keypair::Keypair;
+use solana_pubkey::Pubkey;
+use solana_signer::Signer;
+use solana_transaction::Transaction;
 
 use super::setup;
 

@@ -44,21 +44,14 @@ jobs:
 
   klend-interface-tests:
     name: klend-interface tests
-    needs: [build-klend]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
 
       - uses: dtolnay/rust-toolchain@3c5f7ea28cd621ae0bf5283f0e981fb97b8a7af9 # master
         with:
-          toolchain: "1.86.0"
+          toolchain: "1.97.1"
           components: clippy
-
-      - name: Download .so artifact
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          name: kamino-lending-so
-          path: target/deploy
 
       - name: Rust Cache
         uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
@@ -68,15 +61,64 @@ jobs:
 
       - name: Run unit tests
         working-directory: libs/klend-interface
-        run: cargo test --lib
+        run: cargo test --locked --lib
 
-      - name: Run integration tests
+      - name: Run doctests
         working-directory: libs/klend-interface
-        run: cargo test --test litesvm_integration
+        run: cargo test --locked --doc
 
       - name: Clippy
         working-directory: libs/klend-interface
-        run: cargo clippy --all-targets -- -D warnings
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+  # The library (not its tests and examples, which need a newer Rust) must compile on its MSRV.
+  klend-interface-msrv:
+    name: klend-interface MSRV (1.89) check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+
+      - uses: dtolnay/rust-toolchain@3c5f7ea28cd621ae0bf5283f0e981fb97b8a7af9 # master
+        with:
+          toolchain: "1.89.0"
+
+      - name: cargo check on MSRV
+        working-directory: libs/klend-interface
+        run: cargo +1.89.0 check --locked --lib
+
+  # The LiteSVM tests are their own workspace (LiteSVM 0.18 pins its Solana crates and needs Rust
+  # 1.97.1). They load target/sbf-test/kamino_lending.so.
+  klend-interface-integration:
+    name: klend-interface integration tests
+    needs: [build-klend]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+
+      - uses: dtolnay/rust-toolchain@3c5f7ea28cd621ae0bf5283f0e981fb97b8a7af9 # master
+        with:
+          toolchain: "1.97.1"
+          components: clippy
+
+      - name: Download .so artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: kamino-lending-so
+          path: target/sbf-test
+
+      - name: Rust Cache
+        uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
+        with:
+          shared-key: "klend-interface-integration"
+          workspaces: "libs/klend-interface/integration -> target"
+
+      - name: Clippy
+        working-directory: libs/klend-interface/integration
+        run: cargo clippy --profile ci --locked --all-targets -- -D warnings
+
+      - name: Run integration tests
+        working-directory: libs/klend-interface/integration
+        run: cargo test --profile ci --locked
 
   klend-interface-fmt:
     name: klend-interface fmt
@@ -91,4 +133,9 @@ jobs:
 
       - name: Fmt
         working-directory: libs/klend-interface
+        run: cargo +nightly-2026-01-01 fmt --all -- --check
+
+      # `cargo fmt --all` above doesn't reach the separate integration workspace.
+      - name: Fmt (integration tests)
+        working-directory: libs/klend-interface/integration
         run: cargo +nightly-2026-01-01 fmt --all -- --check

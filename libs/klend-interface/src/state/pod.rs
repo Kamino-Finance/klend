@@ -1,9 +1,9 @@
 //! Minimal zero-copy integer wrapper.
 //!
 //! Vendored from [`spl_pod::primitives::PodU128`] (byte-for-byte layout compatible) so that
-//! `solana-zk-sdk` — which `spl-pod >= 0.4` pulls in unconditionally, and which requires
-//! Rust >= 1.82 (`core::iter::repeat_n`) — stays out of this crate's dependency closure.
-//! Keeping it out is what lets the published MSRV be 1.81.
+//! `solana-zk-sdk`, which `spl-pod >= 0.4` pulls in unconditionally, stays out of this crate's
+//! dependency closure. Not kutils' `pod-types` either: it depends on `anchor-lang`, which this crate
+//! doesn't use. The bytes are the same: 16 little-endian bytes, 1-byte aligned.
 //!
 //! [`spl_pod::primitives::PodU128`]: https://docs.rs/spl-pod/latest/spl_pod/primitives/struct.PodU128.html
 

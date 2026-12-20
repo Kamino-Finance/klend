@@ -1,26 +1,28 @@
 // CPI Example: Deposit collateral and borrow from an Anchor program
 //
-// This file is a reference example — it is NOT compiled as part of
-// klend-interface. It demonstrates how an on-chain Anchor program can
-// use klend-interface instruction builders to CPI into Kamino Lending.
+// This file is a reference example for Anchor 1.2.2, not part of the klend-interface library. It
+// demonstrates how an on-chain Anchor program can use klend-interface instruction builders to CPI
+// into Kamino Lending.
 //
 // Scenario: your program holds Token A in a vault, deposits it as
 // collateral into a Klend obligation, then borrows Token B.
 //
 // To adapt this to your project:
-// 1. Add `klend-interface` and `anchor-lang` to your Cargo.toml
+// 1. Add `klend-interface`, `anchor-lang` 1.x and `anchor-spl` 1.x (feature `token`) to your
+//    Cargo.toml. Both `solana-v3` (Anchor's default) and `solana-v4` work.
 // 2. Copy the relevant structs and handler logic below
 // 3. Adjust PDA seeds and account constraints to match your program
 
-use anchor_lang::prelude::*;
+use anchor_lang::{prelude::*, solana_program::program::invoke_signed};
+use anchor_spl::token::{Token, TokenAccount};
 use klend_interface::{
     instructions::{borrow, deposit, obligation},
-    pda as klend_pda,
     types::InitObligationArgs,
-    KLEND_PROGRAM_ID,
+    KLEND_PROGRAM_ID, SYSVAR_INSTRUCTIONS_ID,
 };
 
-declare_id!("YourProgram1111111111111111111111111111111111");
+// Replace with your program's id.
+declare_id!("Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS");
 
 /// PDA seeds for the authority that owns the vaults and the obligation.
 const AUTHORITY_SEED: &[u8] = b"authority";
@@ -62,7 +64,7 @@ pub mod cpi_example {
             InitObligationArgs { tag: 0, id: 0 },
         );
 
-        solana_program::program::invoke_signed(
+        invoke_signed(
             &init_ix,
             &[
                 ctx.accounts.authority.to_account_info(),
@@ -85,31 +87,30 @@ pub mod cpi_example {
         // -----------------------------------------------------------------
         // 2. Deposit Token A as collateral
         // -----------------------------------------------------------------
-        let deposit_ix =
-            deposit::deposit_reserve_liquidity_and_obligation_collateral_v2(
-                deposit::DepositReserveLiquidityAndObligationCollateralV2Accounts {
-                    owner: ctx.accounts.authority.key(),
-                    obligation: ctx.accounts.obligation.key(),
-                    lending_market: ctx.accounts.lending_market.key(),
-                    lending_market_authority: ctx.accounts.lending_market_authority.key(),
-                    reserve: ctx.accounts.deposit_reserve.key(),
-                    reserve_liquidity_mint: ctx.accounts.deposit_reserve_liquidity_mint.key(),
-                    reserve_liquidity_supply: ctx.accounts.deposit_reserve_liquidity_supply.key(),
-                    reserve_collateral_mint: ctx.accounts.deposit_reserve_collateral_mint.key(),
-                    reserve_destination_deposit_collateral: ctx
-                        .accounts
-                        .deposit_reserve_collateral_supply
-                        .key(),
-                    user_source_liquidity: ctx.accounts.vault_a.key(),
-                    placeholder_user_destination_collateral: None,
-                    liquidity_token_program: ctx.accounts.token_program.key(),
-                    obligation_farm_user_state: None,
-                    reserve_farm_state: None,
-                },
-                deposit_amount,
-            );
+        let deposit_ix = deposit::deposit_reserve_liquidity_and_obligation_collateral_v2(
+            deposit::DepositReserveLiquidityAndObligationCollateralV2Accounts {
+                owner: ctx.accounts.authority.key(),
+                obligation: ctx.accounts.obligation.key(),
+                lending_market: ctx.accounts.lending_market.key(),
+                lending_market_authority: ctx.accounts.lending_market_authority.key(),
+                reserve: ctx.accounts.deposit_reserve.key(),
+                reserve_liquidity_mint: ctx.accounts.deposit_reserve_liquidity_mint.key(),
+                reserve_liquidity_supply: ctx.accounts.deposit_reserve_liquidity_supply.key(),
+                reserve_collateral_mint: ctx.accounts.deposit_reserve_collateral_mint.key(),
+                reserve_destination_deposit_collateral: ctx
+                    .accounts
+                    .deposit_reserve_collateral_supply
+                    .key(),
+                user_source_liquidity: ctx.accounts.vault_a.key(),
+                placeholder_user_destination_collateral: None,
+                liquidity_token_program: ctx.accounts.token_program.key(),
+                obligation_farm_user_state: None,
+                reserve_farm_state: None,
+            },
+            deposit_amount,
+        );
 
-        solana_program::program::invoke_signed(
+        invoke_signed(
             &deposit_ix,
             &[
                 ctx.accounts.authority.to_account_info(),
@@ -117,10 +118,18 @@ pub mod cpi_example {
                 ctx.accounts.lending_market.to_account_info(),
                 ctx.accounts.lending_market_authority.to_account_info(),
                 ctx.accounts.deposit_reserve.to_account_info(),
-                ctx.accounts.deposit_reserve_liquidity_mint.to_account_info(),
-                ctx.accounts.deposit_reserve_liquidity_supply.to_account_info(),
-                ctx.accounts.deposit_reserve_collateral_mint.to_account_info(),
-                ctx.accounts.deposit_reserve_collateral_supply.to_account_info(),
+                ctx.accounts
+                    .deposit_reserve_liquidity_mint
+                    .to_account_info(),
+                ctx.accounts
+                    .deposit_reserve_liquidity_supply
+                    .to_account_info(),
+                ctx.accounts
+                    .deposit_reserve_collateral_mint
+                    .to_account_info(),
+                ctx.accounts
+                    .deposit_reserve_collateral_supply
+                    .to_account_info(),
                 ctx.accounts.vault_a.to_account_info(),
                 ctx.accounts.klend_program.to_account_info(), // placeholder (None)
                 ctx.accounts.token_program.to_account_info(),
@@ -153,14 +162,8 @@ pub mod cpi_example {
                 lending_market: ctx.accounts.lending_market.key(),
                 lending_market_authority: ctx.accounts.lending_market_authority.key(),
                 borrow_reserve: ctx.accounts.borrow_reserve.key(),
-                borrow_reserve_liquidity_mint: ctx
-                    .accounts
-                    .borrow_reserve_liquidity_mint
-                    .key(),
-                reserve_source_liquidity: ctx
-                    .accounts
-                    .borrow_reserve_liquidity_supply
-                    .key(),
+                borrow_reserve_liquidity_mint: ctx.accounts.borrow_reserve_liquidity_mint.key(),
+                reserve_source_liquidity: ctx.accounts.borrow_reserve_liquidity_supply.key(),
                 borrow_reserve_liquidity_fee_receiver: ctx
                     .accounts
                     .borrow_reserve_fee_receiver
@@ -175,7 +178,7 @@ pub mod cpi_example {
             remaining,
         );
 
-        solana_program::program::invoke_signed(
+        invoke_signed(
             &borrow_ix,
             &[
                 ctx.accounts.authority.to_account_info(),
@@ -184,7 +187,9 @@ pub mod cpi_example {
                 ctx.accounts.lending_market_authority.to_account_info(),
                 ctx.accounts.borrow_reserve.to_account_info(),
                 ctx.accounts.borrow_reserve_liquidity_mint.to_account_info(),
-                ctx.accounts.borrow_reserve_liquidity_supply.to_account_info(),
+                ctx.accounts
+                    .borrow_reserve_liquidity_supply
+                    .to_account_info(),
                 ctx.accounts.borrow_reserve_fee_receiver.to_account_info(),
                 ctx.accounts.vault_b.to_account_info(),
                 ctx.accounts.klend_program.to_account_info(), // referrer (None)
@@ -210,9 +215,11 @@ pub mod cpi_example {
 #[derive(Accounts)]
 pub struct DepositAndBorrow<'info> {
     // -- Program-owned accounts --
-    /// PDA authority that owns the vaults and the Klend obligation.
+    /// PDA authority that owns the vaults and the Klend obligation. Writable: Klend's deposit
+    /// takes the obligation owner as writable.
     /// Seeds: `[b"authority", lending_market.key()]`
     #[account(
+        mut,
         seeds = [AUTHORITY_SEED, lending_market.key().as_ref()],
         bump,
     )]
@@ -235,16 +242,16 @@ pub struct DepositAndBorrow<'info> {
     pub lending_market: UncheckedAccount<'info>,
 
     /// CHECK: Klend lending market authority PDA.
-    /// Derived as `klend_pda::lending_market_authority(&KLEND_PROGRAM_ID, &lending_market)`.
+    /// Derived as `klend_interface::pda::lending_market_authority(&KLEND_PROGRAM_ID, &lending_market)`.
     pub lending_market_authority: UncheckedAccount<'info>,
 
     /// CHECK: Obligation PDA owned by `authority`.
-    /// Derived as `klend_pda::obligation(&KLEND_PROGRAM_ID, 0, 0, &authority, &lending_market, ...)`.
+    /// Derived as `klend_interface::pda::obligation(&KLEND_PROGRAM_ID, 0, 0, &authority, &lending_market, ...)`.
     #[account(mut)]
     pub obligation: UncheckedAccount<'info>,
 
     /// CHECK: User metadata PDA for `authority`.
-    /// Derived as `klend_pda::user_metadata(&KLEND_PROGRAM_ID, &authority)`.
+    /// Derived as `klend_interface::pda::user_metadata(&KLEND_PROGRAM_ID, &authority)`.
     pub owner_user_metadata: UncheckedAccount<'info>,
 
     // -- Deposit reserve (Token A) accounts --
@@ -256,17 +263,17 @@ pub struct DepositAndBorrow<'info> {
     pub deposit_reserve_liquidity_mint: UncheckedAccount<'info>,
 
     /// CHECK: Reserve's Token A supply vault.
-    /// Derived as `klend_pda::reserve_liquidity_supply(&KLEND_PROGRAM_ID, &deposit_reserve)`.
+    /// Derived as `klend_interface::pda::reserve_liquidity_supply(&KLEND_PROGRAM_ID, &deposit_reserve)`.
     #[account(mut)]
     pub deposit_reserve_liquidity_supply: UncheckedAccount<'info>,
 
     /// CHECK: Reserve's cToken mint.
-    /// Derived as `klend_pda::reserve_collateral_mint(&KLEND_PROGRAM_ID, &deposit_reserve)`.
+    /// Derived as `klend_interface::pda::reserve_collateral_mint(&KLEND_PROGRAM_ID, &deposit_reserve)`.
     #[account(mut)]
     pub deposit_reserve_collateral_mint: UncheckedAccount<'info>,
 
     /// CHECK: Reserve's cToken supply vault.
-    /// Derived as `klend_pda::reserve_collateral_supply(&KLEND_PROGRAM_ID, &deposit_reserve)`.
+    /// Derived as `klend_interface::pda::reserve_collateral_supply(&KLEND_PROGRAM_ID, &deposit_reserve)`.
     #[account(mut)]
     pub deposit_reserve_collateral_supply: UncheckedAccount<'info>,
 
@@ -279,12 +286,12 @@ pub struct DepositAndBorrow<'info> {
     pub borrow_reserve_liquidity_mint: UncheckedAccount<'info>,
 
     /// CHECK: Borrow reserve's Token B supply vault.
-    /// Derived as `klend_pda::reserve_liquidity_supply(&KLEND_PROGRAM_ID, &borrow_reserve)`.
+    /// Derived as `klend_interface::pda::reserve_liquidity_supply(&KLEND_PROGRAM_ID, &borrow_reserve)`.
     #[account(mut)]
     pub borrow_reserve_liquidity_supply: UncheckedAccount<'info>,
 
     /// CHECK: Borrow reserve's fee receiver vault.
-    /// Derived as `klend_pda::reserve_fee_receiver(&KLEND_PROGRAM_ID, &borrow_reserve)`.
+    /// Derived as `klend_interface::pda::reserve_fee_receiver(&KLEND_PROGRAM_ID, &borrow_reserve)`.
     #[account(mut)]
     pub borrow_reserve_fee_receiver: UncheckedAccount<'info>,
 
@@ -302,6 +309,6 @@ pub struct DepositAndBorrow<'info> {
     pub rent: Sysvar<'info, Rent>,
 
     /// CHECK: Sysvar instructions (required by Klend).
-    #[account(address = solana_program::sysvar::instructions::ID)]
+    #[account(address = SYSVAR_INSTRUCTIONS_ID)]
     pub instructions_sysvar: UncheckedAccount<'info>,
 }

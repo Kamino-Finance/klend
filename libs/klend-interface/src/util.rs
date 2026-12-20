@@ -2,7 +2,7 @@ use solana_instruction::AccountMeta;
 use solana_pubkey::Pubkey;
 
 /// Build an `AccountMeta` for an optional account. When `opt` is `None`, the program ID is
-/// substituted (Anchor 0.29 convention for optional accounts).
+/// substituted (Anchor's convention for optional accounts, unchanged from 0.29 to 1.x).
 pub fn optional_account(
     program_id: &Pubkey,
     opt: Option<Pubkey>,

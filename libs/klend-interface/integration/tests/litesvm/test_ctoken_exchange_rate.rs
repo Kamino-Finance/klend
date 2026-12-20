@@ -11,9 +11,10 @@ use klend_interface::{
     Fraction,
 };
 use litesvm::types::FailedTransactionMetadata;
-use solana_sdk::{
-    instruction::AccountMeta, signature::Keypair, signer::Signer, transaction::Transaction,
-};
+use solana_instruction::AccountMeta;
+use solana_keypair::Keypair;
+use solana_signer::Signer;
+use solana_transaction::Transaction;
 
 use super::setup::{self, build_reserve_info};
 

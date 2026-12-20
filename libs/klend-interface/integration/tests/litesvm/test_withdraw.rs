@@ -1,12 +1,13 @@
 use klend_interface::{pda, KLEND_PROGRAM_ID};
-use solana_sdk::{signer::Signer, transaction::Transaction};
+use solana_signer::Signer;
+use solana_transaction::Transaction;
 
 use super::setup::{self, build_obligation_info, build_reserve_info};
 
 fn deposit(
     env: &mut setup::TestEnv,
-    user: &solana_sdk::signature::Keypair,
-    obligation: &solana_sdk::pubkey::Pubkey,
+    user: &solana_keypair::Keypair,
+    obligation: &solana_pubkey::Pubkey,
     amount: u64,
 ) {
     let user_source =
@@ -26,7 +27,7 @@ fn deposit(
         user.pubkey(),
         &reserve_info,
         &obligation_info,
-        &[reserve_info.clone()],
+        std::slice::from_ref(&reserve_info),
         user_source,
         amount,
         None,
@@ -60,7 +61,7 @@ fn test_withdraw_after_deposit() {
         user.pubkey(),
         &reserve_info,
         &obligation_info,
-        &[reserve_info.clone()],
+        std::slice::from_ref(&reserve_info),
         user_dest_liq,
         deposit_amount,
         None,
@@ -99,7 +100,7 @@ fn test_withdraw_collateral_after_deposit() {
         user.pubkey(),
         &reserve_info,
         &obligation_info,
-        &[reserve_info.clone()],
+        std::slice::from_ref(&reserve_info),
         user_dest_coll,
         deposit_amount,
         None,
@@ -139,7 +140,7 @@ fn test_redeem_ctokens() {
         user.pubkey(),
         &reserve_info,
         &obligation_info,
-        &[reserve_info.clone()],
+        std::slice::from_ref(&reserve_info),
         user_coll,
         deposit_amount,
         None,

@@ -1,8 +1,8 @@
 [package]
 name = "klend-interface"
-version = "0.12.0"
+version = "0.13.0"
 edition = "2021"
-rust-version = "1.81"
+rust-version = "1.89"
 description = "Instruction builders for Kamino Lending (klend) — no anchor-lang dependency"
 authors = ["Kamino Finance"]
 license-file = "LICENSE"
@@ -12,27 +12,28 @@ documentation = "https://kamino.com/docs/build/developers/overview"
 readme = "README.md"
 keywords = ["solana", "lending", "kamino", "klend"]
 categories = ["cryptography::cryptocurrencies"]
-exclude = ["tests/"]
+exclude = ["tests/", "integration/"]
 
 [dependencies]
-solana-pubkey = { version = "2.1", features = ["borsh", "curve25519", "bytemuck"] }
-solana-instruction = "2.1"
+# Solana 4's `Pubkey` (`solana-address` 2.x). Solana 3's `solana-pubkey` 3.x is the same type when it
+# resolves `solana-address` 1.1.0 or later, which re-exports 2.x.
+solana-pubkey = { version = "4.1", features = ["borsh", "bytemuck", "curve25519"] }
+# 3.5.1 and later re-export `solana-instruction` 4.x (3.1 to 3.5.0 have their own `Instruction`).
+# Anchor 1.x depends on 3.x, so this shares its copy.
+solana-instruction = "3.5.1"
 bitflags = "2.9.4"
-borsh = { version = "0.10.3", features = ["const-generics"] }
+borsh = { version = "1", features = ["derive"] }
 bytemuck = { version = "1", features = ["derive", "min_const_generics"] }
 fixed = "1"
 sha2 = { version = "0.10", default-features = false }
 spl-discriminator = "0.5"
-solana-account = { version = "2.1", optional = true }
 
+# For the examples and the alignment test. The LiteSVM integration tests are in integration/ (their
+# own workspace and lockfile: LiteSVM 0.18 needs Rust 1.97.1).
 [dev-dependencies]
-litesvm = "0.7"
-solana-sdk = "~2.3"
-solana-client = "~2.3"
-solana-account = "2.1"
-solana-system-interface = { version = "1.0.0", features = ["bincode"] }
-spl-token = "7"
-spl-associated-token-account = "6"
+solana-client = "~4.3"
+solana-sdk = "4"
+spl-associated-token-account-interface = "2"
 more-asserts = "0.3"
 
 [profile.ci]
