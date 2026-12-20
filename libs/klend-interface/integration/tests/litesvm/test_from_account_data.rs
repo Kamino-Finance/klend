@@ -1,5 +1,6 @@
 use klend_interface::{pda, KLEND_PROGRAM_ID};
-use solana_sdk::{signer::Signer, transaction::Transaction};
+use solana_signer::Signer;
+use solana_transaction::Transaction;
 
 use super::setup::{self, build_reserve_info};
 
@@ -7,7 +8,7 @@ use super::setup::{self, build_reserve_info};
 fn test_standalone_deposit() {
     let mut env = setup::setup_full_env();
 
-    let user = solana_sdk::signature::Keypair::new();
+    let user = solana_keypair::Keypair::new();
     env.svm.airdrop(&user.pubkey(), 10_000_000_000).unwrap();
 
     let deposit_amount = 1_000_000u64;
@@ -78,7 +79,6 @@ fn test_reserve_info_from_account_data() {
     assert_eq!(reserve_info.address, expected.address);
     assert_eq!(reserve_info.lending_market, expected.lending_market);
     assert_eq!(reserve_info.liquidity_mint, expected.liquidity_mint);
-    assert_eq!(reserve_info.pyth_oracle, expected.pyth_oracle);
 }
 
 #[test]
@@ -127,7 +127,7 @@ fn test_obligation_info_from_account_data() {
         user.pubkey(),
         &reserve_info,
         &obligation_info,
-        &[reserve_info.clone()],
+        std::slice::from_ref(&reserve_info),
         user_source,
         deposit_amount,
         None,
@@ -206,7 +206,7 @@ fn test_obligation_info_from_trait() {
         user.pubkey(),
         &reserve_info,
         &obligation_info,
-        &[reserve_info.clone()],
+        std::slice::from_ref(&reserve_info),
         user_source,
         deposit_amount,
         None,
@@ -277,7 +277,7 @@ fn test_obligation_info_try_from_bytes() {
         user.pubkey(),
         &reserve_info,
         &obligation_info,
-        &[reserve_info.clone()],
+        std::slice::from_ref(&reserve_info),
         user_source,
         deposit_amount,
         None,
@@ -309,7 +309,7 @@ fn test_obligation_info_try_from_bytes() {
 #[test]
 fn test_try_from_invalid_data() {
     let bogus_data = vec![0u8; 32];
-    let key = solana_sdk::pubkey::Pubkey::new_unique();
+    let key = solana_pubkey::Pubkey::new_unique();
 
     let result: Result<klend_interface::helpers::ReserveInfo, _> =
         (key, bogus_data.as_slice()).try_into();

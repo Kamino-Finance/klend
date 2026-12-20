@@ -5,20 +5,18 @@ use klend_interface::{
     SYSTEM_PROGRAM_ID, SYSVAR_INSTRUCTIONS_ID, SYSVAR_RENT_ID, TOKEN_PROGRAM_ID,
 };
 use litesvm::LiteSVM;
-use solana_sdk::{
-    account::Account,
-    clock::Clock,
-    instruction::{AccountMeta, Instruction},
-    program_pack::Pack,
-    pubkey::Pubkey,
-    signature::Keypair,
-    signer::Signer,
-    transaction::Transaction,
-};
+use solana_account::Account;
+use solana_clock::Clock;
+use solana_instruction::{AccountMeta, Instruction};
+use solana_keypair::Keypair;
+use solana_program_pack::Pack;
+use solana_pubkey::Pubkey;
+use solana_signer::Signer;
 use solana_system_interface::instruction as system_instruction;
-use spl_token::instruction as spl_ix;
+use solana_transaction::Transaction;
+use spl_token_interface::instruction as spl_ix;
 
-use super::pyth;
+use super::scope;
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -46,7 +44,7 @@ pub struct TestEnv {
     pub lending_market: Keypair,
     pub reserve: Keypair,
     pub liquidity_mint: Pubkey,
-    pub pyth_oracle: Pubkey,
+    pub scope_prices: Pubkey,
 }
 
 // ---------------------------------------------------------------------------
@@ -57,11 +55,14 @@ pub fn setup_full_env() -> TestEnv {
     let mut svm = LiteSVM::new()
         .with_transaction_history(0) // Disable transaction history (allow transactions to be replayed)
         .with_lamports((100_000.0_f64 * 1_000_000_000.0) as u64);
+    let mut clock: Clock = svm.get_sysvar::<Clock>();
+    clock.unix_timestamp = 1_700_000_000;
+    svm.set_sysvar(&clock);
     svm.airdrop(&Pubkey::new_unique(), 100_000_000_000).unwrap();
 
     // Load the klend program .so
-    let so_path =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/deploy/kamino_lending.so");
+    let so_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../target/sbf-test/kamino_lending.so");
     let program_bytes = std::fs::read(&so_path)
         .unwrap_or_else(|e| panic!("Failed to read {}: {e}", so_path.display()));
     svm.add_program(KLEND_PROGRAM_ID, &program_bytes).unwrap();
@@ -83,8 +84,8 @@ pub fn setup_full_env() -> TestEnv {
     // Create SPL token mint for liquidity
     let liquidity_mint = create_mint(&mut svm, &admin, 6);
 
-    // Create mock pyth oracle at price = 1.0
-    let pyth_oracle = pyth::create_pyth_price_account(&mut svm, 1.0);
+    // Create mock Scope oracle at price = 1.0
+    let scope_prices = scope::create_scope_prices_account(&mut svm, 1.0);
 
     // Init reserve
     let reserve = Keypair::new();
@@ -96,7 +97,7 @@ pub fn setup_full_env() -> TestEnv {
         &admin,
         &lending_market.pubkey(),
         &reserve.pubkey(),
-        &pyth_oracle,
+        &scope_prices,
     );
 
     TestEnv {
@@ -105,7 +106,7 @@ pub fn setup_full_env() -> TestEnv {
         lending_market,
         reserve,
         liquidity_mint,
-        pyth_oracle,
+        scope_prices,
     }
 }
 
@@ -214,7 +215,8 @@ fn build_init_reserve_ix(
 }
 
 /// Borsh index for `UpdateConfigMode` variants.
-/// Borsh 0.10 uses sequential u8 indices (0, 1, 2, ...) regardless of `#[repr(u64)]` values.
+/// The program encodes it as Borsh 0.10 did (`use_discriminant = false`): sequential u8 indices
+/// (0, 1, 2, ...) regardless of the `#[repr(u64)]` values.
 fn update_config_borsh_index(repr_value: u8) -> u8 {
     // The enum starts at repr=1 and is mostly contiguous.
     // Map repr discriminant -> borsh sequential index.
@@ -328,14 +330,22 @@ pub fn configure_reserve(
     admin: &Keypair,
     lending_market: &Pubkey,
     reserve: &Pubkey,
-    pyth_oracle: &Pubkey,
+    scope_prices: &Pubkey,
 ) {
     // All updates use skip_validation=true since the reserve is in Hidden/initialization phase.
     let updates: Vec<(u8, Vec<u8>)> = vec![
-        // Mode 21: UpdatePythPrice — value is a Pubkey
-        (21, pyth_oracle.to_bytes().to_vec()),
+        // Mode 20: UpdateScopePriceFeed
+        (20, scope_prices.to_bytes().to_vec()),
+        // Mode 16: UpdateTokenInfoScopeChain
+        (
+            16,
+            [0u16, u16::MAX, u16::MAX, u16::MAX]
+                .into_iter()
+                .flat_map(u16::to_le_bytes)
+                .collect(),
+        ),
         // Mode 18: UpdateTokenInfoPriceMaxAge — value is u64
-        (18, 1_000_000u64.to_le_bytes().to_vec()),
+        (18, 60u64.to_le_bytes().to_vec()),
         // Mode 24: UpdateBorrowRateCurve — 11 CurvePoints (8 bytes each = 88 bytes)
         (24, build_flat_borrow_rate_curve(100)),
         // Mode 1: UpdateLoanToValuePct — value is u8
@@ -417,17 +427,17 @@ fn build_flat_borrow_rate_curve(rate_bps: u32) -> Vec<u8> {
 
 pub fn create_mint(svm: &mut LiteSVM, payer: &Keypair, decimals: u8) -> Pubkey {
     let mint = Keypair::new();
-    let rent = svm.minimum_balance_for_rent_exemption(spl_token::state::Mint::LEN);
+    let rent = svm.minimum_balance_for_rent_exemption(spl_token_interface::state::Mint::LEN);
 
     let create_ix = system_instruction::create_account(
         &payer.pubkey(),
         &mint.pubkey(),
         rent,
-        spl_token::state::Mint::LEN as u64,
-        &spl_token::id(),
+        spl_token_interface::state::Mint::LEN as u64,
+        &spl_token_interface::id(),
     );
     let init_ix = spl_ix::initialize_mint(
-        &spl_token::id(),
+        &spl_token_interface::id(),
         &mint.pubkey(),
         &payer.pubkey(),
         None,
@@ -452,16 +462,17 @@ pub fn create_token_account(
     owner: &Pubkey,
 ) -> Pubkey {
     let ta = Keypair::new();
-    let rent = svm.minimum_balance_for_rent_exemption(spl_token::state::Account::LEN);
+    let rent = svm.minimum_balance_for_rent_exemption(spl_token_interface::state::Account::LEN);
 
     let create_ix = system_instruction::create_account(
         &payer.pubkey(),
         &ta.pubkey(),
         rent,
-        spl_token::state::Account::LEN as u64,
-        &spl_token::id(),
+        spl_token_interface::state::Account::LEN as u64,
+        &spl_token_interface::id(),
     );
-    let init_ix = spl_ix::initialize_account(&spl_token::id(), &ta.pubkey(), mint, owner).unwrap();
+    let init_ix =
+        spl_ix::initialize_account(&spl_token_interface::id(), &ta.pubkey(), mint, owner).unwrap();
 
     let tx = Transaction::new_signed_with_payer(
         &[create_ix, init_ix],
@@ -481,7 +492,7 @@ pub fn mint_to(
     amount: u64,
 ) {
     let ix = spl_ix::mint_to(
-        &spl_token::id(),
+        &spl_token_interface::id(),
         mint,
         destination,
         &authority.pubkey(),
@@ -500,7 +511,7 @@ pub fn mint_to(
 }
 
 pub fn advance_clock_by_slots(svm: &mut LiteSVM, slots: u64) {
-    let mut clock: Clock = svm.get_sysvar();
+    let mut clock: Clock = svm.get_sysvar::<Clock>();
     clock.slot += slots;
     clock.unix_timestamp += slots as i64;
     svm.set_sysvar(&clock);
@@ -573,7 +584,7 @@ pub fn build_reserve_info(env: &TestEnv) -> klend_interface::helpers::ReserveInf
         &env.reserve.pubkey(),
         &env.lending_market.pubkey(),
         &env.liquidity_mint,
-        &env.pyth_oracle,
+        &env.scope_prices,
     )
 }
 
@@ -581,17 +592,14 @@ pub fn build_reserve_info_for(
     reserve: &Pubkey,
     lending_market: &Pubkey,
     liquidity_mint: &Pubkey,
-    pyth_oracle: &Pubkey,
+    scope_prices: &Pubkey,
 ) -> klend_interface::helpers::ReserveInfo {
     klend_interface::helpers::ReserveInfo {
         address: *reserve,
         lending_market: *lending_market,
         liquidity_mint: *liquidity_mint,
         liquidity_token_program: TOKEN_PROGRAM_ID,
-        pyth_oracle: Some(*pyth_oracle),
-        switchboard_price_oracle: None,
-        switchboard_twap_oracle: None,
-        scope_prices: None,
+        scope_prices: Some(*scope_prices),
         protocol_take_rate_pct: 10,
     }
 }

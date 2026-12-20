@@ -37,35 +37,40 @@ pub fn refresh_obligation(
 /// Build a `refresh_reserves_batch` instruction from a slice of reserve infos.
 ///
 /// The remaining_accounts list is built automatically: for each reserve, the
-/// reserve account (writable) is followed by its lending market (readonly) and
-/// oracle accounts (readonly).
+/// reserve account (writable) is followed by its lending market (readonly).
+/// When `skip_price_updates` is false, these are followed by three deprecated
+/// positions (program-ID placeholders ignored by the program), then Scope prices (readonly).
+/// When `skip_price_updates` is true, no oracle accounts are included.
 ///
 /// Returns: `refresh_reserves_batch`
 pub fn refresh_reserves_batch(reserves: &[ReserveInfo], skip_price_updates: bool) -> Instruction {
-    let mut remaining = Vec::with_capacity(reserves.len() * 6);
+    let accounts_per_reserve = if skip_price_updates { 2 } else { 6 };
+    let mut remaining = Vec::with_capacity(reserves.len() * accounts_per_reserve);
     for r in reserves {
         remaining.push(writable(r.address));
         remaining.push(crate::util::readonly(r.lending_market));
-        remaining.push(crate::util::optional_account(
-            &KLEND_PROGRAM_ID,
-            r.pyth_oracle,
-            false,
-        ));
-        remaining.push(crate::util::optional_account(
-            &KLEND_PROGRAM_ID,
-            r.switchboard_price_oracle,
-            false,
-        ));
-        remaining.push(crate::util::optional_account(
-            &KLEND_PROGRAM_ID,
-            r.switchboard_twap_oracle,
-            false,
-        ));
-        remaining.push(crate::util::optional_account(
-            &KLEND_PROGRAM_ID,
-            r.scope_prices,
-            false,
-        ));
+        if !skip_price_updates {
+            remaining.push(crate::util::optional_account(
+                &KLEND_PROGRAM_ID,
+                None,
+                false,
+            ));
+            remaining.push(crate::util::optional_account(
+                &KLEND_PROGRAM_ID,
+                None,
+                false,
+            ));
+            remaining.push(crate::util::optional_account(
+                &KLEND_PROGRAM_ID,
+                None,
+                false,
+            ));
+            remaining.push(crate::util::optional_account(
+                &KLEND_PROGRAM_ID,
+                r.scope_prices,
+                false,
+            ));
+        }
     }
     crate::instructions::refresh::refresh_reserves_batch(skip_price_updates, remaining)
 }
@@ -132,3 +137,46 @@ impl std::fmt::Display for RefreshError {
 }
 
 impl std::error::Error for RefreshError {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::util::readonly;
+
+    #[test]
+    fn batch_refresh_accounts_match_price_update_mode() {
+        let reserves: Vec<_> = (0..2)
+            .map(|_| ReserveInfo {
+                address: Pubkey::new_unique(),
+                lending_market: Pubkey::new_unique(),
+                liquidity_mint: Pubkey::new_unique(),
+                liquidity_token_program: crate::TOKEN_PROGRAM_ID,
+                scope_prices: Some(Pubkey::new_unique()),
+                protocol_take_rate_pct: 10,
+            })
+            .collect();
+
+        for skip_price_updates in [true, false] {
+            let ix = refresh_reserves_batch(&reserves, skip_price_updates);
+            let accounts_per_reserve = if skip_price_updates { 2 } else { 6 };
+            assert_eq!(ix.accounts.len(), reserves.len() * accounts_per_reserve);
+            for (accounts, reserve) in ix
+                .accounts
+                .chunks_exact(accounts_per_reserve)
+                .zip(&reserves)
+            {
+                let mut expected =
+                    vec![writable(reserve.address), readonly(reserve.lending_market)];
+                if !skip_price_updates {
+                    expected.extend([
+                        readonly(KLEND_PROGRAM_ID),
+                        readonly(KLEND_PROGRAM_ID),
+                        readonly(KLEND_PROGRAM_ID),
+                        readonly(reserve.scope_prices.unwrap()),
+                    ]);
+                }
+                assert_eq!(accounts, expected);
+            }
+        }
+    }
+}

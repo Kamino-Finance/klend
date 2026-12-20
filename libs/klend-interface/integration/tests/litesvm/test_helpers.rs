@@ -3,7 +3,7 @@ use klend_interface::{
     helpers::{ObligationInfo, ReserveInfo},
     KLEND_PROGRAM_ID, TOKEN_PROGRAM_ID,
 };
-use solana_sdk::pubkey::Pubkey;
+use solana_pubkey::Pubkey;
 
 #[test]
 fn test_identify_instruction() {
@@ -13,9 +13,6 @@ fn test_identify_instruction() {
         lending_market: Pubkey::new_unique(),
         liquidity_mint: Pubkey::new_unique(),
         liquidity_token_program: TOKEN_PROGRAM_ID,
-        pyth_oracle: None,
-        switchboard_price_oracle: None,
-        switchboard_twap_oracle: None,
         scope_prices: None,
         protocol_take_rate_pct: 10,
     };
@@ -54,9 +51,6 @@ fn test_refresh_all_for_obligation_deduplicates() {
         lending_market: market,
         liquidity_mint: Pubkey::new_unique(),
         liquidity_token_program: TOKEN_PROGRAM_ID,
-        pyth_oracle: None,
-        switchboard_price_oracle: None,
-        switchboard_twap_oracle: None,
         scope_prices: None,
         protocol_take_rate_pct: 10,
     };
@@ -65,9 +59,6 @@ fn test_refresh_all_for_obligation_deduplicates() {
         lending_market: market,
         liquidity_mint: Pubkey::new_unique(),
         liquidity_token_program: TOKEN_PROGRAM_ID,
-        pyth_oracle: None,
-        switchboard_price_oracle: None,
-        switchboard_twap_oracle: None,
         scope_prices: None,
         protocol_take_rate_pct: 10,
     };
@@ -121,9 +112,6 @@ fn test_refresh_reserves_batch_helper() {
             lending_market: Pubkey::new_unique(),
             liquidity_mint: Pubkey::new_unique(),
             liquidity_token_program: TOKEN_PROGRAM_ID,
-            pyth_oracle: Some(Pubkey::new_unique()),
-            switchboard_price_oracle: None,
-            switchboard_twap_oracle: None,
             scope_prices: None,
             protocol_take_rate_pct: 10,
         },
@@ -132,9 +120,6 @@ fn test_refresh_reserves_batch_helper() {
             lending_market: Pubkey::new_unique(),
             liquidity_mint: Pubkey::new_unique(),
             liquidity_token_program: TOKEN_PROGRAM_ID,
-            pyth_oracle: None,
-            switchboard_price_oracle: Some(Pubkey::new_unique()),
-            switchboard_twap_oracle: None,
             scope_prices: None,
             protocol_take_rate_pct: 10,
         },
@@ -147,7 +132,7 @@ fn test_refresh_reserves_batch_helper() {
         Some(KlendInstruction::RefreshReservesBatch)
     );
     assert_eq!(ix.program_id, KLEND_PROGRAM_ID);
-    // Each reserve contributes 6 accounts (reserve + lending_market + 4 oracles)
+    // Each reserve contributes its reserve, market, three placeholders, and Scope.
     assert_eq!(ix.accounts.len(), 12);
 }
 
@@ -162,9 +147,6 @@ fn test_borrow_multi_reserve_instruction_count() {
         lending_market: market,
         liquidity_mint: Pubkey::new_unique(),
         liquidity_token_program: TOKEN_PROGRAM_ID,
-        pyth_oracle: None,
-        switchboard_price_oracle: None,
-        switchboard_twap_oracle: None,
         scope_prices: None,
         protocol_take_rate_pct: 10,
     };
@@ -173,9 +155,6 @@ fn test_borrow_multi_reserve_instruction_count() {
         lending_market: market,
         liquidity_mint: Pubkey::new_unique(),
         liquidity_token_program: TOKEN_PROGRAM_ID,
-        pyth_oracle: None,
-        switchboard_price_oracle: None,
-        switchboard_twap_oracle: None,
         scope_prices: None,
         protocol_take_rate_pct: 10,
     };
@@ -229,9 +208,6 @@ fn test_flash_loan_helper() {
         lending_market: Pubkey::new_unique(),
         liquidity_mint: Pubkey::new_unique(),
         liquidity_token_program: TOKEN_PROGRAM_ID,
-        pyth_oracle: None,
-        switchboard_price_oracle: None,
-        switchboard_twap_oracle: None,
         scope_prices: None,
         protocol_take_rate_pct: 10,
     };

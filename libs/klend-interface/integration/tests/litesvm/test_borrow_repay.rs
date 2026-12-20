@@ -1,12 +1,13 @@
-use solana_sdk::{signer::Signer, transaction::Transaction};
+use solana_signer::Signer;
+use solana_transaction::Transaction;
 
 use super::setup::{self, build_obligation_info, build_reserve_info};
 
 fn deposit_first(
     env: &mut setup::TestEnv,
-    user: &solana_sdk::signature::Keypair,
-    obligation: &solana_sdk::pubkey::Pubkey,
-) -> solana_sdk::pubkey::Pubkey {
+    user: &solana_keypair::Keypair,
+    obligation: &solana_pubkey::Pubkey,
+) -> solana_pubkey::Pubkey {
     let deposit_amount = 10_000_000u64;
     let user_source =
         setup::create_token_account(&mut env.svm, user, &env.liquidity_mint, &user.pubkey());
@@ -25,7 +26,7 @@ fn deposit_first(
         user.pubkey(),
         &reserve_info,
         &obligation_info,
-        &[reserve_info.clone()],
+        std::slice::from_ref(&reserve_info),
         user_source,
         deposit_amount,
         None,
@@ -63,7 +64,7 @@ fn test_borrow_after_deposit() {
         user.pubkey(),
         &reserve_info,
         &obligation_info,
-        &[reserve_info.clone()],
+        std::slice::from_ref(&reserve_info),
         user_dest,
         borrow_amount,
         None,
@@ -99,7 +100,7 @@ fn test_repay_after_borrow() {
         user.pubkey(),
         &reserve_info,
         &obligation_info,
-        &[reserve_info.clone()],
+        std::slice::from_ref(&reserve_info),
         user_ta,
         borrow_amount,
         None,
@@ -129,7 +130,7 @@ fn test_repay_after_borrow() {
         user.pubkey(),
         &reserve_info,
         &obligation_info_with_borrow,
-        &[reserve_info.clone()],
+        std::slice::from_ref(&reserve_info),
         user_ta,
         repay_amount,
         None,

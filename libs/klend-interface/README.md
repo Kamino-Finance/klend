@@ -1,8 +1,15 @@
 # klend-interface
 
 Instruction builders and zero-copy account deserialization for
-Kamino Lending (Klend). No `anchor-lang` dependency;
-targets `solana-sdk` v2.x.
+Kamino Lending (Klend). No `anchor-lang` dependency. Its `Pubkey` and
+`Instruction` are the Solana 4 types, which Anchor 1.x and the Solana 3
+crates also use (see [Compatibility](#compatibility)).
+
+Reserve price updates use Scope. Refresh builders fill the three deprecated oracle
+account positions with program-ID placeholders; the program ignores these positions.
+Use this version only with a klend program that ignores these positions. On an earlier
+program, a refresh of a reserve that still stores a Pyth or Switchboard key fails with
+error 54 or 55.
 
 ## Quick start
 
@@ -10,13 +17,34 @@ Add to your `Cargo.toml`:
 
 ```toml
 [dependencies]
+# Without a `tag` (a release tag, `release/v<version>`), `cargo update` moves to every new
+# release, breaking ones included.
 klend-interface = { git = "https://github.com/Kamino-Finance/klend" }
-solana-pubkey = "2.1"
-solana-instruction = "2.1"
-solana-sdk = "~2.3"
-solana-client = "2.1"
-spl-associated-token-account = "6"
+solana-pubkey = "4"
+solana-instruction = "3.5.1"
+solana-sdk = "4"
+# Needs Rust 1.97.1 (4.4 needs 1.98.1, 4.5 needs 1.99.1).
+solana-client = "~4.3"
+spl-associated-token-account-interface = "2"
 ```
+
+## Compatibility
+
+- **Rust:** 1.89 or later for this crate (the Solana 4 client crates need more; see the
+  Quick start). `fixed` 1.31 and later need Rust 1.93; on an older Rust, run
+  `cargo update -p fixed --precise 1.30.0`.
+- **Solana 4 crates** (`solana-pubkey` 4, `solana-address` 2, `solana-instruction` 4):
+  the same types as this crate's (it requires `solana-instruction` 3.5.1, which re-exports
+  4.x).
+- **Solana 3 crates and Anchor 1.x** (either `solana-v3` or `solana-v4`): the same types,
+  when the lockfile has `solana-address` 1.1.0 or later (it re-exports 2.x). With 1.0.x in
+  the lockfile, run `cargo update -p solana-address@<that version>`.
+- **Solana 2.x crates and Anchor 0.x:** not supported; use 0.12 from crates.io:
+  `klend-interface = "0.12"`.
+- Arguments are serialized with `borsh` 1, byte for byte as with `borsh` 0.10.
+- The `solana-account` feature was removed in 0.13.0: `solana-account` 3, 4 and 5 are distinct
+  types. To read an account fetched as a `solana_account::Account`, pass its data:
+  `ReserveInfo::try_from((address, account.data.as_slice()))`.
 
 ## Two-level API
 
@@ -68,7 +96,7 @@ let reserves: Vec<(Pubkey, &[u8])> = reserve_addrs.iter()
 let ctx = ObligationContext::from_account_data(obligation_pubkey, &obligation_data.data, &reserves)?;
 
 // 4. Build instructions — refreshes are prepended automatically
-let user_ata = spl_associated_token_account::get_associated_token_address(&owner, &"EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v".parse()?);
+let user_ata = spl_associated_token_account_interface::address::get_associated_token_address(&owner, &"EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v".parse()?);
 let ixs = ctx.deposit(owner, &reserve, user_ata, 1_000_000)?;
 # Ok(())
 # }

@@ -13,9 +13,6 @@ pub(super) fn build_refresh_reserve(reserve: &ReserveInfo) -> Instruction {
     crate::instructions::refresh::refresh_reserve(RefreshReserveAccounts {
         reserve: reserve.address,
         lending_market: reserve.lending_market,
-        pyth_oracle: reserve.pyth_oracle,
-        switchboard_price_oracle: reserve.switchboard_price_oracle,
-        switchboard_twap_oracle: reserve.switchboard_twap_oracle,
         scope_prices: reserve.scope_prices,
     })
 }
@@ -51,7 +48,7 @@ pub(super) fn build_refresh_obligation_remaining_accounts(
             let takes_protocol_fees = obligation_reserves
                 .iter()
                 .find(|r| r.address == *borrow_reserve)
-                .map_or(true, |r| r.protocol_take_rate_pct > 0);
+                .is_none_or(|r| r.protocol_take_rate_pct > 0);
             if takes_protocol_fees {
                 remaining.push(writable(rts));
             } else {
@@ -131,9 +128,6 @@ mod tests {
             lending_market: Pubkey::new_unique(),
             liquidity_mint: Pubkey::new_unique(),
             liquidity_token_program: Pubkey::new_unique(),
-            pyth_oracle: None,
-            switchboard_price_oracle: None,
-            switchboard_twap_oracle: None,
             scope_prices: None,
             protocol_take_rate_pct,
         }

@@ -1,4 +1,5 @@
-use solana_sdk::{signer::Signer, transaction::Transaction};
+use solana_signer::Signer;
+use solana_transaction::Transaction;
 
 use super::setup::{self, build_obligation_info, build_reserve_info};
 
@@ -32,7 +33,7 @@ fn test_deposit_to_obligation() {
         user.pubkey(),
         &reserve_info,
         &obligation_info,
-        &[reserve_info.clone()],
+        std::slice::from_ref(&reserve_info),
         user_source,
         deposit_amount,
         None,

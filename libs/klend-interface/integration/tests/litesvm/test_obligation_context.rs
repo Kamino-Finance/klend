@@ -1,11 +1,12 @@
-use solana_sdk::{signer::Signer, transaction::Transaction};
+use solana_signer::Signer;
+use solana_transaction::Transaction;
 
 use super::setup::{self, build_obligation_info, build_reserve_info};
 
 /// Helper: build an ObligationContext using manual ReserveInfo (matches test env setup).
 fn build_context(
     env: &setup::TestEnv,
-    obligation: &solana_sdk::pubkey::Pubkey,
+    obligation: &solana_pubkey::Pubkey,
     has_deposit: bool,
     has_borrow: bool,
 ) -> klend_interface::helpers::ObligationContext {
@@ -22,9 +23,9 @@ fn build_context(
 /// Helper: set up env, create user+obligation, deposit via ObligationContext.
 fn setup_with_deposit() -> (
     setup::TestEnv,
-    solana_sdk::signature::Keypair,
-    solana_sdk::pubkey::Pubkey, // obligation
-    solana_sdk::pubkey::Pubkey, // user token account
+    solana_keypair::Keypair,
+    solana_pubkey::Pubkey, // obligation
+    solana_pubkey::Pubkey, // user token account
 ) {
     let mut env = setup::setup_full_env();
     let (user, obligation) = setup::create_user_and_obligation(&mut env);
@@ -165,11 +166,11 @@ fn test_context_reserve_not_found() {
 
     let ctx = build_context(&env, &obligation, false, false);
 
-    let fake_reserve = solana_sdk::pubkey::Pubkey::new_unique();
+    let fake_reserve = solana_pubkey::Pubkey::new_unique();
     let result = ctx.borrow(
-        solana_sdk::pubkey::Pubkey::new_unique(),
+        solana_pubkey::Pubkey::new_unique(),
         &fake_reserve,
-        solana_sdk::pubkey::Pubkey::new_unique(),
+        solana_pubkey::Pubkey::new_unique(),
         100,
     );
     assert_eq!(
@@ -188,7 +189,7 @@ fn test_context_accessors() {
     assert_eq!(ctx.obligation().address, obligation);
     assert!(ctx.reserve_info(&env.reserve.pubkey()).is_some());
     assert!(ctx
-        .reserve_info(&solana_sdk::pubkey::Pubkey::new_unique())
+        .reserve_info(&solana_pubkey::Pubkey::new_unique())
         .is_none());
 }
 
@@ -214,7 +215,7 @@ fn test_context_from_account_data() {
         user.pubkey(),
         &reserve_info,
         &obligation_info,
-        &[reserve_info.clone()],
+        std::slice::from_ref(&reserve_info),
         user_ta,
         deposit_amount,
         None,

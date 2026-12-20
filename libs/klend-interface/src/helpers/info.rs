@@ -17,12 +17,6 @@ pub struct ReserveInfo {
     pub liquidity_mint: Pubkey,
     /// Token program for the liquidity mint (`TOKEN_PROGRAM_ID` or Token-2022).
     pub liquidity_token_program: Pubkey,
-    /// Pyth oracle, if configured for this reserve.
-    pub pyth_oracle: Option<Pubkey>,
-    /// Switchboard price oracle, if configured.
-    pub switchboard_price_oracle: Option<Pubkey>,
-    /// Switchboard TWAP oracle, if configured.
-    pub switchboard_twap_oracle: Option<Pubkey>,
     /// Scope prices account, if configured.
     pub scope_prices: Option<Pubkey>,
     /// The reserve's `config.protocol_take_rate_pct`; a zero-take-rate reserve accrues no
@@ -74,21 +68,6 @@ impl ReserveInfo {
             lending_market: reserve.lending_market,
             liquidity_mint: reserve.liquidity.mint_pubkey,
             liquidity_token_program: reserve.liquidity.token_program,
-            pyth_oracle: non_default(reserve.config.token_info.pyth_configuration.price),
-            switchboard_price_oracle: non_default(
-                reserve
-                    .config
-                    .token_info
-                    .switchboard_configuration
-                    .price_aggregator,
-            ),
-            switchboard_twap_oracle: non_default(
-                reserve
-                    .config
-                    .token_info
-                    .switchboard_configuration
-                    .twap_aggregator,
-            ),
             scope_prices: non_default(reserve.config.token_info.scope_configuration.price_feed),
             protocol_take_rate_pct: reserve.config.protocol_take_rate_pct,
         }
@@ -141,16 +120,6 @@ impl TryFrom<(Pubkey, &[u8])> for ReserveInfo {
     }
 }
 
-#[cfg(feature = "solana-account")]
-impl TryFrom<(Pubkey, &solana_account::Account)> for ReserveInfo {
-    type Error = AccountDataError;
-    fn try_from(
-        (address, account): (Pubkey, &solana_account::Account),
-    ) -> Result<Self, Self::Error> {
-        Self::from_account_data(address, &account.data)
-    }
-}
-
 impl From<(Pubkey, &crate::state::Obligation)> for ObligationInfo {
     fn from((address, obligation): (Pubkey, &crate::state::Obligation)) -> Self {
         Self::from_obligation(address, obligation)
@@ -161,16 +130,6 @@ impl TryFrom<(Pubkey, &[u8])> for ObligationInfo {
     type Error = AccountDataError;
     fn try_from((address, data): (Pubkey, &[u8])) -> Result<Self, Self::Error> {
         Self::from_account_data(address, data)
-    }
-}
-
-#[cfg(feature = "solana-account")]
-impl TryFrom<(Pubkey, &solana_account::Account)> for ObligationInfo {
-    type Error = AccountDataError;
-    fn try_from(
-        (address, account): (Pubkey, &solana_account::Account),
-    ) -> Result<Self, Self::Error> {
-        Self::from_account_data(address, &account.data)
     }
 }
 
@@ -419,15 +378,5 @@ impl CallbackAccounts {
     ) -> Result<Option<Self>, crate::state::AccountDataError> {
         let ticket = crate::state::from_account_data::<crate::state::WithdrawTicket>(data)?;
         Ok(Self::from_withdraw_ticket(ticket))
-    }
-
-    /// Extract callback configuration from a [`solana_account::Account`].
-    ///
-    /// Returns `Ok(None)` if the ticket has no callback.
-    #[cfg(feature = "solana-account")]
-    pub fn from_withdraw_ticket_account(
-        account: &solana_account::Account,
-    ) -> Result<Option<Self>, crate::state::AccountDataError> {
-        Self::from_withdraw_ticket_data(&account.data)
     }
 }

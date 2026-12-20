@@ -11,12 +11,11 @@ use crate::{discriminators, util::*, KLEND_PROGRAM_ID};
 pub struct RefreshReserveAccounts {
     pub reserve: Pubkey,
     pub lending_market: Pubkey,
-    pub pyth_oracle: Option<Pubkey>,
-    pub switchboard_price_oracle: Option<Pubkey>,
-    pub switchboard_twap_oracle: Option<Pubkey>,
     pub scope_prices: Option<Pubkey>,
 }
 
+/// The three deprecated oracle positions contain program-ID placeholders and are ignored
+/// by the program. Only Scope prices are read.
 pub fn refresh_reserve(accounts: RefreshReserveAccounts) -> Instruction {
     let data = discriminators::REFRESH_RESERVE.to_vec();
 
@@ -25,9 +24,9 @@ pub fn refresh_reserve(accounts: RefreshReserveAccounts) -> Instruction {
         accounts: vec![
             writable(accounts.reserve),
             readonly(accounts.lending_market),
-            optional_account(&KLEND_PROGRAM_ID, accounts.pyth_oracle, false),
-            optional_account(&KLEND_PROGRAM_ID, accounts.switchboard_price_oracle, false),
-            optional_account(&KLEND_PROGRAM_ID, accounts.switchboard_twap_oracle, false),
+            optional_account(&KLEND_PROGRAM_ID, None, false),
+            optional_account(&KLEND_PROGRAM_ID, None, false),
+            optional_account(&KLEND_PROGRAM_ID, None, false),
             optional_account(&KLEND_PROGRAM_ID, accounts.scope_prices, false),
         ],
         data,
@@ -89,5 +88,36 @@ pub fn refresh_obligation(
         program_id: KLEND_PROGRAM_ID,
         accounts: account_metas,
         data,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn single_refresh_preserves_deprecated_positions() {
+        let reserve = Pubkey::new_unique();
+        let lending_market = Pubkey::new_unique();
+        for scope_prices in [None, Some(Pubkey::new_unique())] {
+            let ix = refresh_reserve(RefreshReserveAccounts {
+                reserve,
+                lending_market,
+                scope_prices,
+            });
+            assert_eq!(ix.program_id, KLEND_PROGRAM_ID);
+            assert_eq!(ix.data, discriminators::REFRESH_RESERVE);
+            assert_eq!(
+                ix.accounts,
+                vec![
+                    writable(reserve),
+                    readonly(lending_market),
+                    readonly(KLEND_PROGRAM_ID),
+                    readonly(KLEND_PROGRAM_ID),
+                    readonly(KLEND_PROGRAM_ID),
+                    readonly(scope_prices.unwrap_or(KLEND_PROGRAM_ID)),
+                ]
+            );
+        }
     }
 }

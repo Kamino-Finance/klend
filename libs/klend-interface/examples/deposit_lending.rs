@@ -14,7 +14,7 @@ use klend_interface::{helpers, pda, ReserveInfo, KLEND_PROGRAM_ID};
 use solana_client::rpc_client::RpcClient;
 use solana_pubkey::Pubkey;
 use solana_sdk::signer::{keypair::read_keypair_file, Signer};
-use spl_associated_token_account::get_associated_token_address;
+use spl_associated_token_account_interface::address::get_associated_token_address;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let rpc_client = RpcClient::new("https://api.mainnet-beta.solana.com");
