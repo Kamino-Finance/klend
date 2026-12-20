@@ -1,8 +1,8 @@
 // CPI Example: Deposit collateral and borrow from an Anchor program
 //
-// This file is a reference example, not part of the klend-interface library; CI builds it as an
-// Anchor 1.2.2 program (`integration/cpi-example`). It demonstrates how an on-chain Anchor program
-// can use klend-interface instruction builders to CPI into Kamino Lending.
+// This file is a reference example for Anchor 1.2.2, not part of the klend-interface library. It
+// demonstrates how an on-chain Anchor program can use klend-interface instruction builders to CPI
+// into Kamino Lending.
 //
 // Scenario: your program holds Token A in a vault, deposits it as
 // collateral into a Klend obligation, then borrows Token B.
