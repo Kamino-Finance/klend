@@ -20,27 +20,19 @@ pub fn process(ctx: Context<RefreshReserve>) -> Result<()> {
         LendingError::ReserveDeprecated
     );
 
-    let price_res = if reserve.config.is_emergency_mode() {
-        None
+    let price_res = if reserve.config.is_emergency_mode()
+        || !reserve.config.token_info.is_oracle_config_valid()
+    {
+        lending_operations::PriceUpdate::Invalidate
     } else {
-        reserve.config.token_info.validate_token_info_config(
-            ctx.accounts.pyth_oracle.as_ref(),
-            ctx.accounts.switchboard_price_oracle.as_ref(),
-            ctx.accounts.switchboard_twap_oracle.as_ref(),
-            ctx.accounts.scope_prices.as_ref(),
-        )?;
-
         get_price(
             &reserve.config.token_info,
-            ctx.accounts.pyth_oracle.as_ref(),
-            ctx.accounts.switchboard_price_oracle.as_ref(),
-            ctx.accounts.switchboard_twap_oracle.as_ref(),
             ctx.accounts.scope_prices.as_ref(),
             clock,
         )?
     };
 
-    lending_operations::refresh_reserve(
+    lending_operations::refresh_reserve_with_price_update(
         reserve,
         clock,
         price_res,
@@ -66,14 +58,14 @@ pub struct RefreshReserve<'info> {
 
     pub lending_market: AccountLoader<'info, LendingMarket>,
 
-    /// CHECK: Verified through `token_info.validate_token_info_config(..)`
-    pub pyth_oracle: Option<AccountInfo<'info>>,
+    /// CHECK: Deprecated, never read.
+    pub deprecated_pyth_oracle: Option<AccountInfo<'info>>,
 
-    /// CHECK: Verified through `token_info.validate_token_info_config(..)`
-    pub switchboard_price_oracle: Option<AccountInfo<'info>>,
-    /// CHECK: Verified through `token_info.validate_token_info_config(..)`
-    pub switchboard_twap_oracle: Option<AccountInfo<'info>>,
+    /// CHECK: Deprecated, never read.
+    pub deprecated_switchboard_price_oracle: Option<AccountInfo<'info>>,
+    /// CHECK: Deprecated, never read.
+    pub deprecated_switchboard_twap_oracle: Option<AccountInfo<'info>>,
 
-    /// CHECK: Verified through `token_info.validate_token_info_config(..)`
+    /// CHECK: Key and data verified by the Scope price reader.
     pub scope_prices: Option<AccountInfo<'info>>,
 }

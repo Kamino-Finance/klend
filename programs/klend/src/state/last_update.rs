@@ -125,6 +125,10 @@ impl LastUpdate {
             || !is_price_status_ok)
     }
 
+    pub(crate) fn update_price_status(&mut self, status: PriceStatusFlags) {
+        self.price_status = status.bits();
+    }
+
     pub fn get_price_status(&self) -> PriceStatusFlags {
         PriceStatusFlags::from_bits_truncate(self.price_status)
     }

@@ -1,8 +1,4 @@
-use anchor_lang::{
-    prelude::*,
-    solana_program::sysvar::{instructions::Instructions as SysInstructions, SysvarId},
-    Accounts,
-};
+use anchor_lang::{prelude::*, Accounts};
 
 use crate::{
     check_advance_nonce_ix_if_needed, check_refresh_ixs,
@@ -105,7 +101,7 @@ pub struct SocializeLoss<'info> {
     pub reserve: AccountLoader<'info, Reserve>,
 
     /// CHECK: Sysvar Instruction allowing introspection, fixed address
-    #[account(address = SysInstructions::id())]
+    #[account(address = ::solana_program::sysvar::instructions::ID)]
     pub instruction_sysvar_account: AccountInfo<'info>,
 }
 
@@ -113,6 +109,7 @@ pub struct SocializeLoss<'info> {
 pub struct SocializeLossV2<'info> {
     pub socialize_loss_accounts: SocializeLoss<'info>,
     pub farms_accounts: OptionalObligationFarmsAccounts<'info>,
+    /// CHECK: The market's authority PDA, checked by `seeds`.
     #[account(
         seeds = [seeds::LENDING_MARKET_AUTH, socialize_loss_accounts.lending_market.key().as_ref()],
         bump = socialize_loss_accounts.lending_market.load()?.bump_seed as u8,

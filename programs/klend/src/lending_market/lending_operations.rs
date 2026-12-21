@@ -62,6 +62,41 @@ pub fn refresh_reserve(
     referral_fee_bps: u16,
     reserve_rewards_max_apr_bps: u16,
 ) -> Result<()> {
+    refresh_reserve_with_price_update(
+        reserve,
+        clock,
+        price.map_or(PriceUpdate::Keep, PriceUpdate::Set),
+        referral_fee_bps,
+        reserve_rewards_max_apr_bps,
+    )
+}
+
+
+#[derive(Debug)]
+pub(crate) enum PriceUpdate {
+
+
+    Keep,
+
+    Set(GetPriceResult),
+
+    Invalidate,
+}
+
+pub(crate) fn invalidate_reserve_price(reserve: &mut Reserve) {
+    reserve.liquidity.market_price_last_updated_ts = 0;
+    reserve
+        .last_update
+        .update_price_status(PriceStatusFlags::empty());
+}
+
+pub(crate) fn refresh_reserve_with_price_update(
+    reserve: &mut Reserve,
+    clock: &Clock,
+    price: PriceUpdate,
+    referral_fee_bps: u16,
+    reserve_rewards_max_apr_bps: u16,
+) -> Result<()> {
    
     let duration = AccrualDuration::since(
         reserve.config.get_interest_rate_basis(),
@@ -76,11 +111,13 @@ pub fn refresh_reserve(
     reserve.distribute_rewards(duration, reserve_rewards_max_apr_bps)?;
 
    
-    let price_status = if reserve.config.is_emergency_mode() {
-       
-        reserve.liquidity.market_price_last_updated_ts = 0;
+    let price_status = if reserve.config.is_emergency_mode()
+        || !reserve.config.token_info.is_oracle_config_valid()
+        || matches!(price, PriceUpdate::Invalidate)
+    {
+        invalidate_reserve_price(reserve);
         Some(PriceStatusFlags::empty())
-    } else if let Some(GetPriceResult {
+    } else if let PriceUpdate::Set(GetPriceResult {
         price,
         status,
         timestamp,
@@ -88,7 +125,7 @@ pub fn refresh_reserve(
     {
        
 
-        reserve.liquidity.market_price_sf = price.to_bits();
+        reserve.liquidity.set_market_price(price);
         reserve.liquidity.market_price_last_updated_ts = timestamp;
 
         Some(status)
@@ -103,6 +140,7 @@ pub fn refresh_reserve(
 
    
     reserve.config.reserved_1 = Default::default();
+    reserve.config.token_info.padding_1 = [0; 12];
 
    
     refresh_reserve_limit_timestamps(reserve, u64::try_from(clock.unix_timestamp).unwrap());
@@ -304,7 +342,7 @@ where
         obligation,
         borrow_reserve,
         borrow_index,
-        Fraction::from_bits(lending_market.min_net_value_in_obligation_sf),
+        lending_market.min_net_value_in_obligation(),
     )?;
 
     refresh_reserve_limit_timestamps(borrow_reserve, current_timestamp);
@@ -327,6 +365,11 @@ pub fn deposit_obligation_collateral(
     max_reserves_as_collateral_check: MaxReservesAsCollateralCheck,
 ) -> Result<()> {
    
+    if !deposit_reserve.config.token_info.is_oracle_config_valid() {
+        xmsg!("Cannot deposit collateral with invalid oracle config");
+        return err!(LendingError::InvalidOracleConfig);
+    }
+
     if collateral_amount == 0 {
         xmsg!("Collateral amount provided cannot be zero");
         return err!(LendingError::InvalidAmount);
@@ -350,7 +393,7 @@ pub fn deposit_obligation_collateral(
 
     if deposit_reserve.config.disable_usage_as_coll_outside_emode > 0
         && obligation.elevation_group == ELEVATION_GROUP_NONE
-        && obligation.borrow_factor_adjusted_debt_value_sf > 0
+        && obligation.get_bf_adjusted_debt_value() > Fraction::ZERO
     {
         xmsg!("Deposit reserve is disabled for usage as collateral outside elevation group");
         return err!(LendingError::DepositDisabledOutsideElevationGroup);
@@ -388,7 +431,7 @@ pub fn deposit_obligation_collateral(
 
         obligation_collateral.deposit(collateral_amount)?;
 
-        Fraction::from_bits(obligation_collateral.market_value_sf)
+        obligation_collateral.market_value()
     };
     obligation_order_operations::check_orders_supported_after_user_operation(obligation)?;
 
@@ -405,7 +448,7 @@ pub fn deposit_obligation_collateral(
         obligation,
         deposit_reserve,
         pre_collateral_market_value_f,
-        Fraction::from_bits(lending_market.min_net_value_in_obligation_sf),
+        lending_market.min_net_value_in_obligation(),
     )?;
 
     Ok(())
@@ -485,7 +528,7 @@ pub fn withdraw_obligation_collateral(
         } else {
             collateral.deposited_amount.min(collateral_amount)
         }
-    } else if obligation.deposited_value_sf == 0 {
+    } else if obligation.deposited_value() == Fraction::ZERO {
         xmsg!("Obligation deposited value is zero");
         return err!(LendingError::ObligationDepositsZero);
     } else {
@@ -500,7 +543,7 @@ pub fn withdraw_obligation_collateral(
             return err!(LendingError::MaximumWithdrawValueZero);
         }
 
-        let collateral_value = Fraction::from_bits(collateral.market_value_sf);
+        let collateral_value = collateral.market_value();
         let withdraw_amount = if collateral_amount == u64::MAX {
             let withdraw_value = max_withdraw_value.min(collateral_value);
             let withdraw_ratio = withdraw_value / collateral_value;
@@ -569,8 +612,8 @@ pub fn withdraw_obligation_collateral(
         obligation,
         withdraw_reserve,
         reserve_liq_threshold_ltv_pct,
-        Fraction::from_bits(obligation.deposits[collateral_index].market_value_sf),
-        Fraction::from_bits(lending_market.min_net_value_in_obligation_sf),
+        obligation.deposits[collateral_index].market_value(),
+        lending_market.min_net_value_in_obligation(),
     )?;
 
     Ok(withdraw_amount)
@@ -750,7 +793,7 @@ where
     }
 
     let (liquidity, liquidity_index) = obligation.find_liquidity_in_borrows(repay_reserve_pk)?;
-    if liquidity.borrowed_amount_sf == 0 {
+    if liquidity.borrowed_amount() == Fraction::ZERO {
         xmsg!("Liquidity borrowed amount is zero");
         return err!(LendingError::ObligationLiquidityEmpty);
     }
@@ -813,7 +856,7 @@ where
         obligation,
         repay_reserve,
         liquidity_index,
-        Fraction::from_bits(lending_market.min_net_value_in_obligation_sf),
+        lending_market.min_net_value_in_obligation(),
     )?;
 
     refresh_reserve_limit_timestamps(repay_reserve, timestamp);
@@ -1130,7 +1173,7 @@ pub fn rollover_borrow_into_different_reserve(
         obligation,
         source_reserve,
         source_borrow_index,
-        Fraction::from_bits(market.min_net_value_in_obligation_sf),
+        market.min_net_value_in_obligation(),
     )?;
 
    
@@ -1148,7 +1191,7 @@ pub fn rollover_borrow_into_different_reserve(
         obligation,
         target_reserve,
         target_borrow_index,
-        Fraction::from_bits(market.min_net_value_in_obligation_sf),
+        market.min_net_value_in_obligation(),
     )?;
 
    
@@ -1680,7 +1723,7 @@ where
 
         let market_value_f =
             calculate_obligation_collateral_market_value(&deposit_reserve, deposit);
-        deposit.market_value_sf = market_value_f.to_bits();
+        deposit.set_market_value(market_value_f);
 
         let (coll_ltv_pct, coll_liquidation_threshold_pct) =
             get_max_ltv_and_liquidation_threshold(&deposit_reserve, elevation_group);
@@ -1836,7 +1879,7 @@ where
 
         let market_value_f = calculate_obligation_liquidity_market_value(borrow_reserve, borrow);
 
-        borrow.market_value_sf = market_value_f.to_bits();
+        borrow.set_market_value(market_value_f);
 
         borrowed_assets_market_value += market_value_f;
 
@@ -1848,8 +1891,7 @@ where
         }
 
         let borrow_factor_adjusted_market_value: Fraction = market_value_f * borrow_factor_f;
-        borrow.borrow_factor_adjusted_market_value_sf =
-            borrow_factor_adjusted_market_value.to_bits();
+        borrow.set_borrow_factor_adjusted_market_value(borrow_factor_adjusted_market_value);
 
         borrow_factor_adjusted_debt_value += borrow_factor_adjusted_market_value;
 
@@ -1950,19 +1992,18 @@ where
         borrowed_amount_in_elevation_group,
     )?;
 
-    obligation.borrowed_assets_market_value_sf = borrowed_assets_market_value_f.to_bits();
+    obligation.set_borrowed_assets_market_value(borrowed_assets_market_value_f);
 
-    obligation.deposited_value_sf = deposited_value_f.to_bits();
+    obligation.set_deposited_value(deposited_value_f);
 
-    obligation.borrow_factor_adjusted_debt_value_sf = borrow_factor_adjusted_debt_value_f.to_bits();
+    obligation.set_borrow_factor_adjusted_debt_value(borrow_factor_adjusted_debt_value_f);
 
-    obligation.allowed_borrow_value_sf = min(
+    obligation.set_allowed_borrow_value(min(
         allowed_borrow_value,
         Fraction::from(lending_market.global_allowed_borrow_value),
-    )
-    .to_bits();
+    ));
 
-    obligation.unhealthy_borrow_value_sf = unhealthy_borrow_value.to_bits();
+    obligation.set_unhealthy_borrow_value(unhealthy_borrow_value);
 
     obligation.lowest_reserve_deposit_liquidation_ltv =
         lowest_deposit_liquidation_ltv_threshold_pct.into();
@@ -2003,8 +2044,8 @@ where
 {
    
     require_gt!(
-        obligation.deposited_value_sf,
-        0,
+        obligation.deposited_value(),
+        Fraction::ZERO,
         LendingError::ObligationDepositsEmpty
     );
     let initial_ltv = obligation.loan_to_value();
@@ -2046,9 +2087,11 @@ where
     }
 
    
-    let skipped_referrer_post_repay = (was_full_repay && obligation.has_referrer())
-        .then(|| pda::referrer_token_state(obligation.referrer, repay_reserve_key).0)
-        .unwrap_or_default();
+    let skipped_referrer_post_repay = if was_full_repay && obligation.has_referrer() {
+        pda::referrer_token_state(obligation.referrer, repay_reserve_key).0
+    } else {
+        Default::default()
+    };
     refresh_obligation(
         &crate::ID,
         obligation,
@@ -2242,7 +2285,7 @@ where
 
     let (liquidity, liquidity_index) =
         obligation.find_liquidity_in_borrows(repay_reserve.get_pubkey())?;
-    if liquidity.borrow_factor_adjusted_market_value_sf == 0 {
+    if liquidity.borrow_factor_adjusted_market_value() == Fraction::ZERO {
         xmsg!("Obligation borrow value is zero");
         return err!(LendingError::ObligationLiquidityEmpty);
     }
@@ -2250,7 +2293,7 @@ where
     let collateral_index =
         obligation.position_of_collateral_in_deposits(withdraw_reserve.get_pubkey())?;
     let collateral = &obligation.deposits[collateral_index];
-    if collateral.market_value_sf == 0 {
+    if collateral.market_value() == Fraction::ZERO {
         xmsg!("Obligation deposit value is zero");
         return err!(LendingError::ObligationCollateralEmpty);
     }
@@ -2931,11 +2974,13 @@ pub fn add_referrer_fee(
     referrer_token_state: &mut ReferrerTokenState,
     referrer_fee: Fraction,
 ) -> Result<()> {
-    let referrer_fee_sf = referrer_fee.to_sf();
-    referrer_token_state.amount_cumulative_sf += referrer_fee_sf;
-    referrer_token_state.amount_unclaimed_sf += referrer_fee_sf;
+    referrer_token_state
+        .set_amount_cumulative(referrer_token_state.amount_cumulative() + referrer_fee);
+    referrer_token_state
+        .set_amount_unclaimed(referrer_token_state.amount_unclaimed() + referrer_fee);
 
-    borrow_reserve.liquidity.accumulated_referrer_fees_sf += referrer_fee_sf;
+    let liquidity = &mut borrow_reserve.liquidity;
+    liquidity.set_accumulated_referrer_fees(liquidity.accumulated_referrer_fees() + referrer_fee);
 
     Ok(())
 }
@@ -2961,8 +3006,7 @@ where
    
    
 
-    let absolute_referral_rate =
-        Fraction::from_bits(borrow_reserve.liquidity.absolute_referral_rate_sf);
+    let absolute_referral_rate = borrow_reserve.liquidity.absolute_referral_rate();
 
     if absolute_referral_rate == Fraction::ZERO {
        
@@ -2982,9 +3026,9 @@ where
    
     let referrer_fee_f = net_new_variable_debt_f * absolute_referral_rate;
 
-    let referrer_fee_capped_sf = min(
-        referrer_fee_f.to_bits(),
-        borrow_reserve.liquidity.pending_referrer_fees_sf,
+    let referrer_fee_capped = min(
+        referrer_fee_f,
+        borrow_reserve.liquidity.pending_referrer_fees(),
     );
 
    
@@ -2992,7 +3036,8 @@ where
    
    
    
-    borrow_reserve.liquidity.pending_referrer_fees_sf -= referrer_fee_capped_sf;
+    let liquidity = &mut borrow_reserve.liquidity;
+    liquidity.set_pending_referrer_fees(liquidity.pending_referrer_fees() - referrer_fee_capped);
 
     if obligation_has_referrer && lending_market_referral_fee_bps > 0 {
        
@@ -3012,13 +3057,12 @@ where
             borrow_reserve_info_key,
         )?;
 
-        add_referrer_fee(
-            borrow_reserve,
-            referrer_token_state,
-            Fraction::from_sf(referrer_fee_capped_sf),
-        )?;
+        add_referrer_fee(borrow_reserve, referrer_token_state, referrer_fee_capped)?;
     } else {
-        borrow_reserve.liquidity.accumulated_protocol_fees_sf += referrer_fee_capped_sf;
+        let liquidity = &mut borrow_reserve.liquidity;
+        liquidity.set_accumulated_protocol_fees(
+            liquidity.accumulated_protocol_fees() + referrer_fee_capped,
+        );
     }
 
     Ok(())
@@ -3166,30 +3210,6 @@ pub fn update_reserve_config(
             )
             .set(value)?;
         }
-        UpdateConfigMode::UpdatePythPrice => {
-            config_items::for_named_field!(&mut reserve.config.token_info.pyth_configuration.price)
-                .set(value)?;
-        }
-        UpdateConfigMode::UpdateSwitchboardFeed => {
-            config_items::for_named_field!(
-                &mut reserve
-                    .config
-                    .token_info
-                    .switchboard_configuration
-                    .price_aggregator
-            )
-            .set(value)?;
-        }
-        UpdateConfigMode::UpdateSwitchboardTwapFeed => {
-            config_items::for_named_field!(
-                &mut reserve
-                    .config
-                    .token_info
-                    .switchboard_configuration
-                    .twap_aggregator
-            )
-            .set(value)?;
-        }
         UpdateConfigMode::UpdateBorrowRateCurve => {
             config_items::for_named_field!(&mut reserve.config.borrow_rate_curve).set(value)?;
         }
@@ -3327,7 +3347,7 @@ pub fn update_reserve_config(
                 .set(value)?;
         }
         UpdateConfigMode::UpdateDebtTermSeconds => {
-            let reserve_has_borrows = reserve.liquidity.borrowed_amount_sf > 0;
+            let reserve_has_borrows = reserve.liquidity.total_borrow() > Fraction::ZERO;
             let previous_debt_term_seconds = reserve.config.get_debt_term_seconds();
             config_items::for_named_field!(&mut reserve.config.debt_term_seconds)
                 .validating(|new_debt_term_seconds| {
@@ -3375,7 +3395,10 @@ pub fn update_reserve_config(
                 return err!(LendingError::InvalidConfig);
             }
         }
-        UpdateConfigMode::DeprecatedUpdateFeesReferralFeeBps
+        UpdateConfigMode::DeprecatedUpdatePythPrice
+        | UpdateConfigMode::DeprecatedUpdateSwitchboardFeed
+        | UpdateConfigMode::DeprecatedUpdateSwitchboardTwapFeed
+        | UpdateConfigMode::DeprecatedUpdateFeesReferralFeeBps
         | UpdateConfigMode::DeprecatedUpdateMultiplierSideBoost
         | UpdateConfigMode::DeprecatedUpdateMultiplierTagBoost
         | UpdateConfigMode::DeprecatedUpdateDebtWithdrawalCapCurrentTotal
@@ -3403,6 +3426,7 @@ pub fn clone_reserve_config(
     }
 
     target_reserve.config = ReserveConfig::from_customized(&source_reserve.config, customizations);
+    invalidate_reserve_price(target_reserve);
 
     if source_reserve.lending_market != target_reserve.lending_market
         && !is_default_array(&target_reserve.config.elevation_groups)
@@ -4215,12 +4239,11 @@ pub mod utils {
     ) -> Result<()> {
         let asset_mv = calculate_market_value_from_liquidity_amount(reserve, amount);
 
-        let new_total_deposited_mv = Fraction::from_bits(obligation.deposited_value_sf) + asset_mv;
+        let new_total_deposited_mv = obligation.deposited_value() + asset_mv;
 
         let new_collateral_asset_mv = previous_collateral_asset_mv + asset_mv;
 
-        let new_ltv = Fraction::from_bits(obligation.borrow_factor_adjusted_debt_value_sf)
-            / new_total_deposited_mv;
+        let new_ltv = obligation.get_bf_adjusted_debt_value() / new_total_deposited_mv;
 
         if new_collateral_asset_mv > 0 && new_collateral_asset_mv < min_accepted_net_value {
             xmsg!(
@@ -4232,7 +4255,7 @@ pub mod utils {
         }
 
        
-        if obligation.deposited_value_sf != 0 {
+        if obligation.deposited_value() != Fraction::ZERO {
            
             if new_ltv > obligation.loan_to_value() {
                 xmsg!(
@@ -4258,8 +4281,8 @@ pub mod utils {
         let asset_mv = calculate_market_value_from_liquidity_amount(reserve, amount);
 
        
-        let new_total_deposited_mv = Fraction::from_bits(obligation.deposited_value_sf) - asset_mv;
-        let debt_value_bf = Fraction::from_bits(obligation.borrow_factor_adjusted_debt_value_sf);
+        let new_total_deposited_mv = obligation.deposited_value() - asset_mv;
+        let debt_value_bf = obligation.get_bf_adjusted_debt_value();
 
        
         if previous_collateral_asset_mv != 0 {
@@ -4287,9 +4310,7 @@ pub mod utils {
         if new_total_deposited_mv != 0 {
            
 
-            if Fraction::from_bits(obligation.borrowed_assets_market_value_sf)
-                >= new_total_deposited_mv
-            {
+            if obligation.get_borrowed_assets_market_value() >= new_total_deposited_mv {
                 xmsg!(
                     "Obligation new total deposited market value after withdraw {} of {}",
                     new_total_deposited_mv.to_display(),
@@ -4302,7 +4323,7 @@ pub mod utils {
 
            
             let new_unhealthy_borrow_value =
-                Fraction::from_bits(obligation.unhealthy_borrow_value_sf).saturating_sub(
+                obligation.get_unhealthy_borrow_value().saturating_sub(
                     asset_mv
                         .saturating_mul(Fraction::from_percent(reserve_liquidation_threshold_pct)),
                 );
@@ -4329,9 +4350,9 @@ pub mod utils {
         withdraw_reserve: &Reserve,
         initial_ltv_before_repay: Fraction,
     ) -> Result<()> {
-        let debt_value = Fraction::from_bits(obligation.borrow_factor_adjusted_debt_value_sf);
+        let debt_value = obligation.get_bf_adjusted_debt_value();
 
-        let new_total_deposited_mv = Fraction::from_bits(obligation.deposited_value_sf);
+        let new_total_deposited_mv = obligation.deposited_value();
 
        
         if obligation.lowest_reserve_deposit_max_ltv_pct == 0 && debt_value > 0 {
@@ -4384,9 +4405,9 @@ pub mod utils {
         initial_ltv: Fraction,
         max_reserves_as_collateral_check: MaxReservesAsCollateralCheck,
     ) -> Result<()> {
-        let debt_value = Fraction::from_bits(obligation.borrow_factor_adjusted_debt_value_sf);
+        let debt_value = obligation.get_bf_adjusted_debt_value();
 
-        let new_total_deposited_mv = Fraction::from_bits(obligation.deposited_value_sf);
+        let new_total_deposited_mv = obligation.deposited_value();
 
        
         if obligation.lowest_reserve_deposit_max_ltv_pct == 0 && debt_value > 0 {
@@ -4460,12 +4481,10 @@ pub mod utils {
         let asset_mv = calculate_market_value_from_liquidity_amount(reserve, amount);
         let liquidity = &obligation.borrows[liquidity_index];
 
-        let new_total_bf_debt_mv =
-            Fraction::from_bits(obligation.borrow_factor_adjusted_debt_value_sf)
-                + asset_mv
-                    * reserve.borrow_factor_f(obligation.elevation_group != ELEVATION_GROUP_NONE);
-        let new_total_no_bf_debt_mv =
-            Fraction::from_bits(obligation.borrowed_assets_market_value_sf) + asset_mv;
+        let new_total_bf_debt_mv = obligation.get_bf_adjusted_debt_value()
+            + asset_mv
+                * reserve.borrow_factor_f(obligation.elevation_group != ELEVATION_GROUP_NONE);
+        let new_total_no_bf_debt_mv = obligation.get_borrowed_assets_market_value() + asset_mv;
 
        
         let new_liquidity_asset_mv =
@@ -4517,14 +4536,13 @@ pub mod utils {
         let asset_mv = calculate_market_value_from_liquidity_amount(reserve, amount);
         let liquidity = &obligation.borrows[liquidity_index];
        
-        let new_total_bf_debt_mv =
-            Fraction::from_bits(obligation.borrow_factor_adjusted_debt_value_sf)
-                - asset_mv
-                    * reserve.borrow_factor_f(obligation.elevation_group != ELEVATION_GROUP_NONE);
-        let total_deposited_mv = Fraction::from_bits(obligation.deposited_value_sf);
+        let new_total_bf_debt_mv = obligation.get_bf_adjusted_debt_value()
+            - asset_mv
+                * reserve.borrow_factor_f(obligation.elevation_group != ELEVATION_GROUP_NONE);
+        let total_deposited_mv = obligation.deposited_value();
 
        
-        if liquidity.borrowed_amount_sf > 0 {
+        if liquidity.borrowed_amount() > Fraction::ZERO {
             let new_liquidity_asset_mv =
                 calculate_obligation_liquidity_market_value(reserve, liquidity);
             if new_liquidity_asset_mv.is_zero() || new_liquidity_asset_mv < min_accepted_net_value {
@@ -4619,7 +4637,7 @@ pub mod utils {
             xmsg!("Obligation has no deposits to borrow against");
             return err!(LendingError::ObligationDepositsEmpty);
         }
-        if obligation.deposited_value_sf == 0 {
+        if obligation.deposited_value() == Fraction::ZERO {
             xmsg!("Obligation deposits have zero value");
             return err!(LendingError::ObligationDepositsZero);
         }
@@ -4672,11 +4690,11 @@ pub mod utils {
             return err!(LendingError::ObligationStale);
         }
 
-        if obligation.deposited_value_sf == 0 {
+        if obligation.deposited_value() == Fraction::ZERO {
             xmsg!("Obligation deposited value is zero");
             return err!(LendingError::ObligationDepositsZero);
         }
-        if obligation.borrow_factor_adjusted_debt_value_sf == 0 {
+        if obligation.get_bf_adjusted_debt_value() == Fraction::ZERO {
             xmsg!("Obligation borrowed value is zero");
             return err!(LendingError::ObligationBorrowsZero);
         }
@@ -4753,9 +4771,9 @@ pub mod utils {
             | UpdateConfigMode::UpdateTokenInfoPriceMaxAge
             | UpdateConfigMode::UpdateTokenInfoTwapMaxAge
             | UpdateConfigMode::UpdateScopePriceFeed
-            | UpdateConfigMode::UpdatePythPrice
-            | UpdateConfigMode::UpdateSwitchboardFeed
-            | UpdateConfigMode::UpdateSwitchboardTwapFeed
+            | UpdateConfigMode::DeprecatedUpdatePythPrice
+            | UpdateConfigMode::DeprecatedUpdateSwitchboardFeed
+            | UpdateConfigMode::DeprecatedUpdateSwitchboardTwapFeed
             | UpdateConfigMode::UpdateBorrowRateCurve
             | UpdateConfigMode::DeprecatedUpdateEntireReserveConfig
             | UpdateConfigMode::UpdateDebtWithdrawalCap
@@ -4921,6 +4939,15 @@ pub mod utils {
         market: &LendingMarket,
         reserve_address: Pubkey,
     ) -> Result<()> {
+        validate_reserve_config_integrity_with_oracle_check(config, market, reserve_address, true)
+    }
+
+    pub fn validate_reserve_config_integrity_with_oracle_check(
+        config: &ReserveConfig,
+        market: &LendingMarket,
+        reserve_address: Pubkey,
+        require_valid_oracle: bool,
+    ) -> Result<()> {
        
        
        
@@ -4958,13 +4985,15 @@ pub mod utils {
             xmsg!("Protocol take rate must be in range [0, 100]");
             return err!(LendingError::InvalidConfig);
         }
-        if !config.token_info.is_valid() {
-            xmsg!("Invalid reserve token info");
-            return err!(LendingError::InvalidOracleConfig);
-        }
-        if !config.token_info.is_twap_config_valid() {
-            xmsg!("Invalid reserve token twap config");
-            return err!(LendingError::InvalidTwapConfig);
+        if require_valid_oracle {
+            if !config.token_info.is_scope_config_valid() {
+                xmsg!("Invalid reserve token info");
+                return err!(LendingError::InvalidOracleConfig);
+            }
+            if !config.token_info.is_twap_config_valid() {
+                xmsg!("Invalid reserve token twap config");
+                return err!(LendingError::InvalidTwapConfig);
+            }
         }
 
         if config.bad_debt_liquidation_bonus_bps >= 100 {

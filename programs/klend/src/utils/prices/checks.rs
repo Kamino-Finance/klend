@@ -54,28 +54,28 @@ pub(super) fn get_validated_price(
    
     if token_info.is_twap_enabled() {
         if let Some(twap) = twap {
-           
-            match check_price_age(
-                twap.timestamp,
-                token_info.max_age_twap_seconds,
-                unix_timestamp,
-            ) {
-                Ok(()) => price_status.set(PriceStatusFlags::TWAP_AGE_CHECKED, true),
-                Err(e) => {
-                    xmsg!("Price twap is too old token=[{price_label}], {e:?}",);
+            let twap_timestamp = twap.timestamp;
+            match twap.load_non_zero() {
+                Ok(twap_dec) => {
+                    match check_price_age(
+                        twap_timestamp,
+                        token_info.max_age_twap_seconds,
+                        unix_timestamp,
+                    ) {
+                        Ok(()) => price_status.set(PriceStatusFlags::TWAP_AGE_CHECKED, true),
+                        Err(e) => {
+                            xmsg!("Price twap is too old token=[{price_label}], {e:?}",);
+                        }
+                    }
+                    match check_twap_in_tolerance(price_dec, twap_dec, token_info) {
+                        Ok(()) => price_status.set(PriceStatusFlags::TWAP_CHECKED, true),
+                        Err(e) => {
+                            xmsg!("Price twap check failed token=[{price_label}]: {e:?}",);
+                        }
+                    }
                 }
-            }
-
-           
-            match twap
-                .load_non_zero()
-                .and_then(|twap_dec| check_twap_in_tolerance(price_dec, twap_dec, token_info))
-            {
-                Ok(()) => {
-                    price_status.set(PriceStatusFlags::TWAP_CHECKED, true);
-                }
                 Err(e) => {
-                    xmsg!("Price twap check failed token=[{price_label}]: {e:?}",);
+                    xmsg!("Price twap is not available token=[{price_label}], {e:?}",);
                 }
             }
         } else {

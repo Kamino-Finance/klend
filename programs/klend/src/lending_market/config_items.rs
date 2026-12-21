@@ -53,6 +53,7 @@ pub struct ConfigItemUpdater<'h, H, T, S, G, V, R> {
 pub fn for_field<T: Debug>(
     field: &mut T,
 ) -> ConfigItemUpdater<
+    '_,
     T,
     T,
     impl Setter<T, T>,
@@ -80,7 +81,7 @@ pub(crate) use for_named_field;
 
 
 #[must_use]
-pub fn for_object<H>(target: &mut H) -> ConfigItemUpdater<H, (), (), (), (), ()> {
+pub fn for_object<H>(target: &mut H) -> ConfigItemUpdater<'_, H, (), (), (), (), ()> {
     ConfigItemUpdater {
         target,
         name: "<unnamed>".to_string(),

@@ -17,13 +17,17 @@
 
 
 
+
+
 use std::fmt::{self, Display, Formatter};
 
 use anchor_lang::prelude::*;
 use derivative::Derivative;
 use solana_program::pubkey::Pubkey;
 
-use crate::utils::{Fraction, REFERRER_STATE_SIZE, REFERRER_TOKEN_STATE_SIZE, USER_METADATA_SIZE};
+use crate::utils::{
+    pod::PodU128, Fraction, REFERRER_STATE_SIZE, REFERRER_TOKEN_STATE_SIZE, USER_METADATA_SIZE,
+};
 
 static_assertions::const_assert_eq!(
     REFERRER_TOKEN_STATE_SIZE,
@@ -41,9 +45,9 @@ pub struct ReferrerTokenState {
 
     pub mint: Pubkey,
 
-    pub amount_unclaimed_sf: u128,
+    pub amount_unclaimed_sf: PodU128,
 
-    pub amount_cumulative_sf: u128,
+    pub amount_cumulative_sf: PodU128,
 
     pub bump: u64,
 
@@ -51,19 +55,38 @@ pub struct ReferrerTokenState {
     pub padding: [u64; 31],
 }
 
+impl ReferrerTokenState {
+
+    pub fn amount_unclaimed(&self) -> Fraction {
+        Fraction::from_bits(u128::from(self.amount_unclaimed_sf))
+    }
+
+    pub fn set_amount_unclaimed(&mut self, value: Fraction) {
+        self.amount_unclaimed_sf = PodU128::from(value.to_bits());
+    }
+
+
+    pub fn amount_cumulative(&self) -> Fraction {
+        Fraction::from_bits(u128::from(self.amount_cumulative_sf))
+    }
+
+    pub fn set_amount_cumulative(&mut self, value: Fraction) {
+        self.amount_cumulative_sf = PodU128::from(value.to_bits());
+    }
+}
+
 impl Display for ReferrerTokenState {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         let Self {
             referrer,
             mint,
-            amount_unclaimed_sf,
-            amount_cumulative_sf,
+            amount_unclaimed_sf: _,
+            amount_cumulative_sf: _,
             bump: _,
             padding: _,
         } = self;
-        let amount_unclaimed = Fraction::from_bits(*amount_unclaimed_sf).saturating_to_num::<u64>();
-        let amount_cumulative =
-            Fraction::from_bits(*amount_cumulative_sf).saturating_to_num::<u64>();
+        let amount_unclaimed = self.amount_unclaimed().saturating_to_num::<u64>();
+        let amount_cumulative = self.amount_cumulative().saturating_to_num::<u64>();
         write!(
             f,
             "Referrer Account: referrer: {}, mint: {}, amount_unclaimed (integer part): {}, amount_cumulative (integer part): {}",

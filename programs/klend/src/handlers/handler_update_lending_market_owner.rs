@@ -1,8 +1,4 @@
-use anchor_lang::{
-    prelude::*,
-    solana_program::sysvar::{instructions::Instructions as SysInstructions, SysvarId},
-    Accounts,
-};
+use anchor_lang::{prelude::*, Accounts};
 
 use crate::{check_advance_nonce_ix_if_needed, state::LendingMarket, LendingError};
 
@@ -29,6 +25,6 @@ pub struct UpdateLendingMarketOwner<'info> {
     pub lending_market: AccountLoader<'info, LendingMarket>,
 
     /// CHECK: Sysvar Instruction allowing introspection, fixed address
-    #[account(address = SysInstructions::id())]
+    #[account(address = ::solana_program::sysvar::instructions::ID)]
     pub instruction_sysvar_account: AccountInfo<'info>,
 }

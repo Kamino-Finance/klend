@@ -1,11 +1,7 @@
-use anchor_lang::{
-    prelude::*,
-    solana_program::sysvar::{instructions::Instructions as SysInstructions, SysvarId},
-    Accounts,
-};
+use anchor_lang::{prelude::*, Accounts};
 use anchor_spl::{
     token::Token,
-    token_interface::{self, Mint, TokenAccount, TokenInterface},
+    token_interface::{Mint, TokenAccount, TokenInterface},
 };
 
 use crate::{
@@ -93,7 +89,7 @@ pub(super) fn process_impl(
         let authority_signer_seeds =
             gen_signer_seeds!(lending_market_key.as_ref(), lending_market.bump_seed as u8);
 
-        let initial_reserve_token_balance = token_interface::accessor::amount(
+        let initial_reserve_token_balance = anchor_spl::token::accessor::amount(
             &accounts.reserve_liquidity_supply.to_account_info(),
         )?;
         let initial_reserve_available_liquidity = reserve.total_available_liquidity_amount();
@@ -142,8 +138,10 @@ pub(super) fn process_impl(
         )?;
 
         lending_checks::post_transfer_vault_balance_liquidity_reserve_checks(
-            token_interface::accessor::amount(&accounts.reserve_liquidity_supply.to_account_info())
-                .unwrap(),
+            anchor_spl::token::accessor::amount(
+                &accounts.reserve_liquidity_supply.to_account_info(),
+            )
+            .unwrap(),
             reserve.total_available_liquidity_amount(),
             initial_reserve_token_balance,
             initial_reserve_available_liquidity,
@@ -210,7 +208,7 @@ pub struct WithdrawObligationCollateralAndRedeemReserveCollateral<'info> {
     pub liquidity_token_program: Interface<'info, TokenInterface>,
 
     /// CHECK: Sysvar Instruction allowing introspection, fixed address
-    #[account(address = SysInstructions::id())]
+    #[account(address = ::solana_program::sysvar::instructions::ID)]
     pub instruction_sysvar_account: AccountInfo<'info>,
 }
 

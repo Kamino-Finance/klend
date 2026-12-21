@@ -1,5 +1,5 @@
-use anchor_lang::{prelude::*, solana_program::sysvar, Accounts};
-use anchor_spl::token_interface::{self, Mint, TokenAccount, TokenInterface};
+use anchor_lang::{prelude::*, Accounts};
+use anchor_spl::token_interface::{Mint, TokenAccount, TokenInterface};
 
 use crate::{
     gen_signer_seeds,
@@ -29,7 +29,7 @@ pub fn process(ctx: Context<FlashBorrowReserveLiquidity>, liquidity_amount: u64)
     )?;
 
    
-    let initial_reserve_token_balance = token_interface::accessor::amount(
+    let initial_reserve_token_balance = anchor_spl::token::accessor::amount(
         &ctx.accounts.reserve_source_liquidity.to_account_info(),
     )?;
     let initial_reserve_available_liquidity = reserve.total_available_liquidity_amount();
@@ -52,8 +52,10 @@ pub fn process(ctx: Context<FlashBorrowReserveLiquidity>, liquidity_amount: u64)
     )?;
 
     lending_checks::post_transfer_vault_balance_liquidity_reserve_checks(
-        token_interface::accessor::amount(&ctx.accounts.reserve_source_liquidity.to_account_info())
-            .unwrap(),
+        anchor_spl::token::accessor::amount(
+            &ctx.accounts.reserve_source_liquidity.to_account_info(),
+        )
+        .unwrap(),
         reserve.total_available_liquidity_amount(),
         initial_reserve_token_balance,
         initial_reserve_available_liquidity,
@@ -114,7 +116,7 @@ pub struct FlashBorrowReserveLiquidity<'info> {
     pub referrer_account: Option<AccountInfo<'info>>,
 
     /// CHECK: fixed address
-    #[account(address = sysvar::instructions::ID)]
+    #[account(address = ::solana_program::sysvar::instructions::ID)]
     pub sysvar_info: AccountInfo<'info>,
     pub token_program: Interface<'info, TokenInterface>,
 }

@@ -1,10 +1,6 @@
 use std::ops::Deref;
 
-use anchor_lang::{
-    prelude::*,
-    solana_program::sysvar::{instructions::Instructions as SysInstructions, SysvarId},
-    Accounts,
-};
+use anchor_lang::{prelude::*, Accounts};
 use anchor_spl::{
     token::Token,
     token_interface::{Mint, TokenAccount, TokenInterface},
@@ -24,7 +20,7 @@ use crate::{
     InterestRateBasis, LendingError, ReserveStatus,
 };
 
-pub fn process<'info>(ctx: Context<'_, '_, '_, 'info, InitReserve<'info>>) -> Result<()> {
+pub fn process<'info>(ctx: Context<'info, InitReserve<'info>>) -> Result<()> {
     check_advance_nonce_ix_if_needed!(ctx.accounts);
 
     let clock = Clock::get()?;
@@ -145,12 +141,14 @@ pub struct InitReserve<'info> {
     )]
     pub reserve_liquidity_mint: Box<InterfaceAccount<'info, Mint>>,
 
+    /// CHECK: Liquidity vault PDA (`seeds`); the handler creates it as a token account.
     #[account(mut,
         seeds = [seeds::RESERVE_LIQ_SUPPLY, reserve.key().as_ref()],
         bump
     )]
     pub reserve_liquidity_supply: AccountInfo<'info>,
 
+    /// CHECK: Fee vault PDA (`seeds`); the handler creates it as a token account.
     #[account(mut,
         seeds = [seeds::FEE_RECEIVER, reserve.key().as_ref()],
         bump
@@ -190,6 +188,6 @@ pub struct InitReserve<'info> {
     pub system_program: Program<'info, System>,
 
     /// CHECK: Sysvar Instruction allowing introspection, fixed address
-    #[account(address = SysInstructions::id())]
+    #[account(address = ::solana_program::sysvar::instructions::ID)]
     pub instruction_sysvar_account: AccountInfo<'info>,
 }

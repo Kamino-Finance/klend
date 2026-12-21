@@ -26,10 +26,7 @@ fn maybe_price_account<'a, 'info>(
 pub fn process(ctx: Context<RefreshReservesBatch>, skip_price_updates: bool) -> Result<()> {
     let clock = &Clock::get()?;
     let mut remaining_accounts_it = ctx.remaining_accounts.iter();
-    loop {
-        let Some(reserve_acc) = remaining_accounts_it.next() else {
-            break;
-        };
+    while let Some(reserve_acc) = remaining_accounts_it.next() {
         let Some(lending_market_acc) = remaining_accounts_it.next() else {
             xmsg!("Missing lending market account");
             return err!(LendingError::InvalidAccountInput);
@@ -59,35 +56,24 @@ pub fn process(ctx: Context<RefreshReservesBatch>, skip_price_updates: bool) -> 
         );
 
         let price_res = if !skip_price_updates {
-            let pyth_oracle = maybe_price_account(remaining_accounts_it.next())?;
-            let switchboard_price_oracle = maybe_price_account(remaining_accounts_it.next())?;
-            let switchboard_twap_oracle = maybe_price_account(remaining_accounts_it.next())?;
+            for _ in 0..3 {
+                remaining_accounts_it
+                    .next()
+                    .ok_or(LendingError::InvalidAccountInput)?;
+            }
             let scope_prices = maybe_price_account(remaining_accounts_it.next())?;
-
-            if reserve.config.is_emergency_mode() {
-                None
+            if reserve.config.is_emergency_mode()
+                || !reserve.config.token_info.is_oracle_config_valid()
+            {
+                lending_operations::PriceUpdate::Invalidate
             } else {
-                reserve.config.token_info.validate_token_info_config(
-                    pyth_oracle,
-                    switchboard_price_oracle,
-                    switchboard_twap_oracle,
-                    scope_prices,
-                )?;
-
-                get_price(
-                    &reserve.config.token_info,
-                    pyth_oracle,
-                    switchboard_price_oracle,
-                    switchboard_twap_oracle,
-                    scope_prices,
-                    clock,
-                )?
+                get_price(&reserve.config.token_info, scope_prices, clock)?
             }
         } else {
-            None
+            lending_operations::PriceUpdate::Keep
         };
 
-        lending_operations::refresh_reserve(
+        lending_operations::refresh_reserve_with_price_update(
             reserve,
             clock,
             price_res,

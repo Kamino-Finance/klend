@@ -8,10 +8,10 @@ use serde_values::*;
 #[cfg(feature = "serde")]
 use super::{serde_bool_u8, serde_string, serde_utf_string};
 #[cfg(feature = "serde")]
-use crate::utils::permissioning::bitflags_str;
+use crate::utils::{accounts::default_array, permissioning::bitflags_str};
 use crate::{
     utils::{
-        accounts::default_array, permissioning::PermissionedOp, Fraction, FractionExtra,
+        permissioning::PermissionedOp, pod::PodU128, Fraction, FractionExtra,
         CLOSE_TO_INSOLVENCY_RISKY_LTV, DEFAULT_MIN_DEPOSIT_AMOUNT, ELEVATION_GROUP_NONE,
         GLOBAL_ALLOWED_BORROW_VALUE, LENDING_MARKET_SIZE, LIQUIDATION_CLOSE_FACTOR,
         LIQUIDATION_CLOSE_VALUE, MAX_LIQUIDATABLE_VALUE_AT_ONCE, MIN_BORROW_ORDER_FILL_VALUE,
@@ -116,7 +116,7 @@ pub struct LendingMarket {
             deserialize_with = "deserialize_min_net_value"
         )
     )]
-    pub min_net_value_in_obligation_sf: u128,
+    pub min_net_value_in_obligation_sf: PodU128,
 
 
     pub min_value_skip_liquidation_ltv_checks: u64,
@@ -315,69 +315,49 @@ pub struct LendingMarket {
     pub padding1: [u64; 152],
 }
 
+impl LendingMarket {
+
+    pub fn min_net_value_in_obligation(&self) -> Fraction {
+        Fraction::from_bits(u128::from(self.min_net_value_in_obligation_sf))
+    }
+
+    pub fn set_min_net_value_in_obligation(&mut self, value: Fraction) {
+        self.min_net_value_in_obligation_sf = PodU128::from(value.to_bits());
+    }
+}
+
 impl Default for LendingMarket {
     fn default() -> Self {
-        Self {
-            version: 0,
-            bump_seed: 0,
-            lending_market_owner: Pubkey::default(),
-            emergency_council: Pubkey::default(),
-            quote_currency: default_array(),
-            lending_market_owner_cached: Pubkey::default(),
-            emergency_mode: 0,
-            borrow_disabled: 0,
-            price_triggered_liquidation_disabled: 0,
-            autodeleverage_enabled: 0,
-            liquidation_max_debt_close_factor_pct: LIQUIDATION_CLOSE_FACTOR,
-            insolvency_risk_unhealthy_ltv_pct: CLOSE_TO_INSOLVENCY_RISKY_LTV,
-            max_liquidatable_debt_market_value_at_once: MAX_LIQUIDATABLE_VALUE_AT_ONCE,
-            global_allowed_borrow_value: GLOBAL_ALLOWED_BORROW_VALUE,
-            min_full_liquidation_value_threshold: LIQUIDATION_CLOSE_VALUE,
-            reserved0: default_array(),
-            reserved1: default_array(),
-            referral_fee_bps: 0,
-            reserved2: default_array(),
-            elevation_groups: [ElevationGroup::default(); 32],
-            min_value_skip_liquidation_ltv_checks: 0,
-            min_value_skip_liquidation_bf_checks: 0,
-            elevation_group_padding: default_array(),
-            min_net_value_in_obligation_sf: MIN_NET_VALUE_IN_OBLIGATION.to_bits(),
-            name: default_array(),
-            individual_autodeleverage_margin_call_period_secs: 0,
-            min_initial_deposit_amount: DEFAULT_MIN_DEPOSIT_AMOUNT,
-            obligation_order_execution_enabled: 0,
-            immutable: 0,
-            obligation_order_creation_enabled: 0,
-            mature_reserve_debt_liquidation_enabled: 0,
-            obligation_borrow_debt_term_liquidation_enabled: 0,
-            borrow_order_creation_enabled: 0,
-            borrow_order_execution_enabled: 0,
-            proposer_authority: Pubkey::default(),
-            withdraw_ticket_issuance_enabled: 0,
-            withdraw_ticket_redemption_enabled: 0,
-            withdraw_ticket_cancellation_enabled: 0,
-            disable_nonce_block: 0,
-            min_withdraw_queued_liquidity_value: MIN_WITHDRAW_QUEUED_LIQUIDITY_VALUE,
-            fixed_term_rollover_window_duration_seconds: 0,
-            open_term_rollover_window_duration_seconds: 0,
-            obligation_borrow_rollover_configuration_enabled: 0,
-            min_borrow_order_fill_value: MIN_BORROW_ORDER_FILL_VALUE,
-            term_based_full_liquidation_duration_secs: 0,
-            obligation_borrow_migration_to_fixed_execution_enabled: 0,
-            min_partial_rollover_value: 0,
-            permissioning_authority: Pubkey::default(),
-            permissioned_ops: 0,
-            min_obligation_order_execution_value: MIN_OBLIGATION_ORDER_EXECUTION_VALUE,
-            reserve_rewards_max_apr_bps: 0,
-            padding1: default_array(),
-        }
+        let mut market = Self::zeroed();
+        market.set_non_zero_defaults();
+        market
     }
 }
 
 impl LendingMarket {
 
+    fn set_non_zero_defaults(&mut self) {
+        self.liquidation_max_debt_close_factor_pct = LIQUIDATION_CLOSE_FACTOR;
+        self.insolvency_risk_unhealthy_ltv_pct = CLOSE_TO_INSOLVENCY_RISKY_LTV;
+        self.max_liquidatable_debt_market_value_at_once = MAX_LIQUIDATABLE_VALUE_AT_ONCE;
+        self.global_allowed_borrow_value = GLOBAL_ALLOWED_BORROW_VALUE;
+        self.min_full_liquidation_value_threshold = LIQUIDATION_CLOSE_VALUE;
+        for elevation_group in self.elevation_groups.iter_mut() {
+            *elevation_group = ElevationGroup::default();
+        }
+        self.set_min_net_value_in_obligation(MIN_NET_VALUE_IN_OBLIGATION);
+        self.min_initial_deposit_amount = DEFAULT_MIN_DEPOSIT_AMOUNT;
+        self.min_withdraw_queued_liquidity_value = MIN_WITHDRAW_QUEUED_LIQUIDITY_VALUE;
+        self.min_borrow_order_fill_value = MIN_BORROW_ORDER_FILL_VALUE;
+        self.min_obligation_order_execution_value = MIN_OBLIGATION_ORDER_EXECUTION_VALUE;
+    }
+
+
     pub fn init(&mut self, params: InitLendingMarketParams) {
-        *self = Self::default();
+       
+       
+        bytemuck::write_zeroes(self);
+        self.set_non_zero_defaults();
         self.version = PROGRAM_VERSION as u64;
         self.bump_seed = params.bump_seed as u64;
         self.lending_market_owner = params.lending_market_owner;
@@ -632,17 +612,17 @@ mod serde_values {
         Serializer,
     };
 
-    use crate::fraction::Fraction;
+    use crate::{fraction::Fraction, utils::PodU128};
 
-    pub fn serialize_min_net_value<S>(value: &u128, serializer: S) -> Result<S::Ok, S::Error>
+    pub fn serialize_min_net_value<S>(value: &PodU128, serializer: S) -> Result<S::Ok, S::Error>
     where
         S: Serializer,
     {
-        let min_net_action_value_f = Fraction::from_bits(*value);
+        let min_net_action_value_f = Fraction::from_bits(u128::from(*value));
         serializer.serialize_str(&min_net_action_value_f.to_string())
     }
 
-    pub fn deserialize_min_net_value<'de, D>(deserializer: D) -> Result<u128, D::Error>
+    pub fn deserialize_min_net_value<'de, D>(deserializer: D) -> Result<PodU128, D::Error>
     where
         D: Deserializer<'de>,
     {
@@ -650,6 +630,6 @@ mod serde_values {
         let net_value_action_f = Fraction::from_str(&s)
             .map_err(|_| de::Error::custom("min_net_value must be a fraction"))?;
 
-        Ok(net_value_action_f.to_bits())
+        Ok(PodU128::from(net_value_action_f.to_bits()))
     }
 }

@@ -146,37 +146,34 @@ macro_rules! dbg_msg {
     };
 }
 
-#[cfg(target_arch = "bpf")]
+
+
+
+
+
+#[cfg(target_os = "solana")]
 #[macro_export]
 macro_rules! xmsg {
-    ($($arg:tt)*) => (::anchor_lang::prelude::msg!($($arg)*));
+    ($($arg:tt)*) => {
+        match ::core::format_args!($($arg)*) {
+            args => match args.as_str() {
+                Some(text) => ::anchor_lang::solana_program::log::sol_log(text),
+                None => ::anchor_lang::solana_program::log::sol_log(&::std::fmt::format(args)),
+            },
+        }
+    };
 }
 
-#[cfg(all(not(target_arch = "bpf"), not(feature = "tracing")))]
+#[cfg(all(not(target_os = "solana"), not(feature = "tracing")))]
 #[macro_export]
 macro_rules! xmsg {
     ($($arg:tt)*) => (println!($($arg)*));
 }
 
-#[cfg(all(not(target_arch = "bpf"), feature = "tracing"))]
+#[cfg(all(not(target_os = "solana"), feature = "tracing"))]
 #[macro_export]
 macro_rules! xmsg {
     ($($arg:tt)*) => (tracing::info!($($arg)*));
-}
-
-#[cfg(not(target_arch = "bpf"))]
-#[macro_export]
-macro_rules! cu_log {
-    () => {};
-}
-
-#[cfg(target_arch = "bpf")]
-#[macro_export]
-macro_rules! cu_log {
-    () => {
-        ::anchor_lang::solana_program::log::sol_log(concat!("CU at: ", file!(), ":", line!()));
-        ::anchor_lang::solana_program::log::sol_log_compute_units();
-    };
 }
 
 #[macro_export]

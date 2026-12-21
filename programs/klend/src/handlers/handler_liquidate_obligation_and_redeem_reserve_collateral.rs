@@ -1,8 +1,4 @@
-use anchor_lang::{
-    prelude::*,
-    solana_program::sysvar::{instructions::Instructions as SysInstructions, SysvarId},
-    Accounts,
-};
+use anchor_lang::{prelude::*, Accounts};
 use anchor_spl::{
     token,
     token::Token,
@@ -312,7 +308,9 @@ pub struct LiquidateObligationAndRedeemReserveCollateral<'info> {
         mint::token_program = repay_liquidity_token_program,
     )]
     pub repay_reserve_liquidity_mint: Box<InterfaceAccount<'info, Mint>>,
-    #[account(mut,
+   
+   
+    #[account(mut, dup,
         address = repay_reserve.load()?.liquidity.supply_vault,
     )]
     pub repay_reserve_liquidity_supply: Box<InterfaceAccount<'info, TokenAccount>>,
@@ -346,10 +344,16 @@ pub struct LiquidateObligationAndRedeemReserveCollateral<'info> {
 
     pub withdraw_reserve_liquidity_fee_receiver: Option<AccountInfo<'info>>,
 
-    #[account(mut)]
+   
+   
+   
+   
+    #[account(mut, dup)]
     pub user_source_liquidity: Box<InterfaceAccount<'info, TokenAccount>>,
     #[account(mut)]
     pub user_destination_collateral: Box<InterfaceAccount<'info, TokenAccount>>,
+   
+   
     #[account(mut)]
     pub user_destination_liquidity: Box<InterfaceAccount<'info, TokenAccount>>,
 
@@ -358,7 +362,7 @@ pub struct LiquidateObligationAndRedeemReserveCollateral<'info> {
     pub withdraw_liquidity_token_program: Interface<'info, TokenInterface>,
 
     /// CHECK: Syvar Instruction allowing introspection, fixed address
-    #[account(address = SysInstructions::id())]
+    #[account(address = ::solana_program::sysvar::instructions::ID)]
     pub instruction_sysvar_account: AccountInfo<'info>,
 }
 

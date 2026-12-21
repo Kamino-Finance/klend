@@ -21,7 +21,7 @@ pub struct RequiredIx {
 }
 
 impl RequiredIx {
-    pub fn discriminator(&self) -> [u8; 8] {
+    pub fn discriminator(&self) -> &'static [u8] {
         match self.kind {
             RequiredIxType::RefreshReserve => RefreshReserve::DISCRIMINATOR,
             RequiredIxType::RefreshFarmsForObligationForReserve => {
@@ -33,11 +33,12 @@ impl RequiredIx {
 }
 
 pub fn check_cpi_call(instruction_sysvar_account_info: &AccountInfo) -> Result<()> {
+    if cfg!(feature = "staging") {
+        return Ok(());
+    }
     let ix_loader = BpfInstructionLoader {
         instruction_sysvar_account_info,
     };
-
-    #[cfg(not(feature = "staging"))]
     if ix_loader.is_forbidden_cpi_call()? {
         xmsg!("Instruction was called via CPI!");
         return err!(LendingError::CpiDisabled);
@@ -98,7 +99,7 @@ pub fn check_refresh(
             require_keys_eq!(ix.program_id, crate::id());
 
            
-            let ix_discriminator_matches = ix_discriminator == required_ix.discriminator();
+            let ix_discriminator_matches = ix_discriminator[..] == *required_ix.discriminator();
             if !ix_discriminator_matches {
                 for (i, ix) in required_ixns.iter().enumerate() {
                     xmsg!("Required ix: {} {:?}", i, ix);

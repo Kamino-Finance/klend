@@ -26,9 +26,9 @@ use crate::{
     state::{DepositLiquidityResult, LastUpdate, TokenInfo},
     utils::{
         accounts::default_array, borrow_rate_curve::BorrowRateCurve, permissioning::PermissionedOp,
-        secs::checked_secs_to_slots, ten_pow, BigFraction, Fraction, FRACTION_ONE_SCALED, FULL_BPS,
-        INITIAL_COLLATERAL_RATE, PROGRAM_VERSION, RESERVE_CONFIG_SIZE, RESERVE_SIZE,
-        SECONDS_PER_YEAR, SLOTS_PER_YEAR, U256,
+        pod::PodU128, secs::checked_secs_to_slots, ten_pow, BigFraction, Fraction,
+        FRACTION_ONE_SCALED, FULL_BPS, INITIAL_COLLATERAL_RATE, PROGRAM_VERSION,
+        RESERVE_CONFIG_SIZE, RESERVE_SIZE, SECONDS_PER_YEAR, SLOTS_PER_YEAR, U256,
     },
     xmsg, BorrowSize, CalculateBorrowResult, CalculateRepayResult, LendingError, LendingResult,
     ReferrerTokenState,
@@ -142,6 +142,8 @@ impl Default for Reserve {
 )]
 #[cfg_attr(feature = "serde", derive(serde::Deserialize, serde::Serialize))]
 #[repr(u8)]
+
+#[borsh(use_discriminant = false)]
 pub enum ReserveFarmKind {
     Collateral = 0,
     Debt = 1,
@@ -165,6 +167,8 @@ pub enum ReserveFarmKind {
 )]
 #[cfg_attr(feature = "serde", derive(serde::Deserialize, serde::Serialize))]
 #[repr(u8)]
+
+#[borsh(use_discriminant = false)]
 pub enum InterestRateBasis {
 
 
@@ -243,7 +247,10 @@ impl AccrualDuration {
 impl Reserve {
 
     pub fn init(&mut self, params: InitReserveParams) {
-        *self = Self::default();
+       
+       
+       
+        bytemuck::write_zeroes(self);
         self.version = PROGRAM_VERSION as u64;
         self.last_update = LastUpdate::new(&params.clock);
         self.lending_market = params.lending_market;
@@ -593,7 +600,8 @@ impl Reserve {
         }
 
         let borrowed_amount_f = self.liquidity.total_borrow();
-        self.liquidity.borrowed_amount_sf = (borrowed_amount_f + borrow_f).to_bits();
+        self.liquidity
+            .set_borrowed_amount(borrowed_amount_f + borrow_f);
 
         Ok(())
     }
@@ -603,20 +611,20 @@ impl Reserve {
     pub fn redeem_fees(&mut self, withdraw_amount: u64) -> Result<()> {
         self.withdraw_freely_available(withdraw_amount)?;
 
-        let accumulated_protocol_fees_f =
-            Fraction::from_bits(self.liquidity.accumulated_protocol_fees_sf);
+        let accumulated_protocol_fees_f = self.liquidity.accumulated_protocol_fees();
         let withdraw_amount_f = Fraction::from_num(withdraw_amount);
-        self.liquidity.accumulated_protocol_fees_sf = accumulated_protocol_fees_f
-            .checked_sub(withdraw_amount_f)
-            .ok_or_else(|| {
-                xmsg!(
-                    "Accumulated protocol fees {} cannot be less than withdraw amount {}",
-                    accumulated_protocol_fees_f.to_display(),
-                    withdraw_amount_f.to_display()
-                );
-                error!(LendingError::MathOverflow)
-            })?
-            .to_bits();
+        self.liquidity.set_accumulated_protocol_fees(
+            accumulated_protocol_fees_f
+                .checked_sub(withdraw_amount_f)
+                .ok_or_else(|| {
+                    xmsg!(
+                        "Accumulated protocol fees {} cannot be less than withdraw amount {}",
+                        accumulated_protocol_fees_f.to_display(),
+                        withdraw_amount_f.to_display()
+                    );
+                    error!(LendingError::MathOverflow)
+                })?,
+        );
 
         Ok(())
     }
@@ -629,8 +637,7 @@ impl Reserve {
     ) -> Result<()> {
         self.withdraw_freely_available(withdraw_amount)?;
 
-        let accumulated_referrer_fees_f =
-            Fraction::from_bits(self.liquidity.accumulated_referrer_fees_sf);
+        let accumulated_referrer_fees_f = self.liquidity.accumulated_referrer_fees();
 
         let withdraw_amount_f = Fraction::from_num(withdraw_amount);
 
@@ -645,10 +652,10 @@ impl Reserve {
                 error!(LendingError::MathOverflow)
             })?;
 
-        self.liquidity.accumulated_referrer_fees_sf = new_accumulated_referrer_fees_f.to_bits();
+        self.liquidity
+            .set_accumulated_referrer_fees(new_accumulated_referrer_fees_f);
 
-        let referrer_amount_unclaimed_f =
-            Fraction::from_bits(referrer_token_state.amount_unclaimed_sf);
+        let referrer_amount_unclaimed_f = referrer_token_state.amount_unclaimed();
 
         let new_referrer_amount_unclaimed_f = referrer_amount_unclaimed_f
             .checked_sub(withdraw_amount_f)
@@ -661,7 +668,7 @@ impl Reserve {
                 error!(LendingError::MathOverflow)
             })?;
 
-        referrer_token_state.amount_unclaimed_sf = new_referrer_amount_unclaimed_f.to_bits();
+        referrer_token_state.set_amount_unclaimed(new_referrer_amount_unclaimed_f);
 
         Ok(())
     }
@@ -999,7 +1006,7 @@ impl Reserve {
     pub fn calculate_redeem_fees(&self) -> u64 {
         min(
             self.freely_available_liquidity_amount(),
-            Fraction::from_bits(self.liquidity.accumulated_protocol_fees_sf).to_floor(),
+            self.liquidity.accumulated_protocol_fees().to_floor(),
         )
     }
 
@@ -1015,11 +1022,11 @@ impl Reserve {
 
 
     pub fn get_withdraw_referrer_fees(&self, referrer_token_state: &ReferrerTokenState) -> u64 {
-        let available_unclaimed_sf = min(
-            referrer_token_state.amount_unclaimed_sf,
-            self.liquidity.accumulated_referrer_fees_sf,
-        );
-        let available_unclaimed: u64 = Fraction::from_bits(available_unclaimed_sf).to_floor();
+        let available_unclaimed: u64 = min(
+            referrer_token_state.amount_unclaimed(),
+            self.liquidity.accumulated_referrer_fees(),
+        )
+        .to_floor();
         min(
             available_unclaimed,
             self.freely_available_liquidity_amount(),
@@ -1118,9 +1125,9 @@ pub struct ReserveLiquidity {
     pub total_available_amount: u64,
 
 
-    pub borrowed_amount_sf: u128,
+    pub borrowed_amount_sf: PodU128,
 
-    pub market_price_sf: u128,
+    pub market_price_sf: PodU128,
 
     pub market_price_last_updated_ts: u64,
 
@@ -1136,13 +1143,13 @@ pub struct ReserveLiquidity {
 
     pub cumulative_borrow_rate_bsf: BigFractionBytes,
 
-    pub accumulated_protocol_fees_sf: u128,
+    pub accumulated_protocol_fees_sf: PodU128,
 
-    pub accumulated_referrer_fees_sf: u128,
+    pub accumulated_referrer_fees_sf: PodU128,
 
-    pub pending_referrer_fees_sf: u128,
+    pub pending_referrer_fees_sf: PodU128,
 
-    pub absolute_referral_rate_sf: u128,
+    pub absolute_referral_rate_sf: PodU128,
 
     pub token_program: Pubkey,
 
@@ -1157,7 +1164,53 @@ pub struct ReserveLiquidity {
     pub rewards_amount_available: u64,
 
     pub padding2: [u64; 50],
-    pub padding3: [u128; 32],
+    pub padding3: [PodU128; 32],
+}
+
+impl ReserveLiquidity {
+    pub fn set_borrowed_amount(&mut self, value: Fraction) {
+        self.borrowed_amount_sf = PodU128::from(value.to_bits());
+    }
+
+    pub fn set_market_price(&mut self, value: Fraction) {
+        self.market_price_sf = PodU128::from(value.to_bits());
+    }
+
+
+    pub fn accumulated_protocol_fees(&self) -> Fraction {
+        Fraction::from_bits(u128::from(self.accumulated_protocol_fees_sf))
+    }
+
+    pub fn set_accumulated_protocol_fees(&mut self, value: Fraction) {
+        self.accumulated_protocol_fees_sf = PodU128::from(value.to_bits());
+    }
+
+
+    pub fn accumulated_referrer_fees(&self) -> Fraction {
+        Fraction::from_bits(u128::from(self.accumulated_referrer_fees_sf))
+    }
+
+    pub fn set_accumulated_referrer_fees(&mut self, value: Fraction) {
+        self.accumulated_referrer_fees_sf = PodU128::from(value.to_bits());
+    }
+
+
+    pub fn pending_referrer_fees(&self) -> Fraction {
+        Fraction::from_bits(u128::from(self.pending_referrer_fees_sf))
+    }
+
+    pub fn set_pending_referrer_fees(&mut self, value: Fraction) {
+        self.pending_referrer_fees_sf = PodU128::from(value.to_bits());
+    }
+
+
+    pub fn absolute_referral_rate(&self) -> Fraction {
+        Fraction::from_bits(u128::from(self.absolute_referral_rate_sf))
+    }
+
+    pub fn set_absolute_referral_rate(&mut self, value: Fraction) {
+        self.absolute_referral_rate_sf = PodU128::from(value.to_bits());
+    }
 }
 
 
@@ -1218,16 +1271,16 @@ impl Default for ReserveLiquidity {
             supply_vault: Pubkey::default(),
             fee_vault: Pubkey::default(),
             total_available_amount: 0,
-            borrowed_amount_sf: 0,
+            borrowed_amount_sf: PodU128::from(0),
             cumulative_borrow_rate_bsf: BigFractionBytes::from(BigFraction::from(Fraction::ONE)),
-            accumulated_protocol_fees_sf: 0,
-            market_price_sf: 0,
+            accumulated_protocol_fees_sf: PodU128::from(0),
+            market_price_sf: PodU128::from(0),
             mint_decimals: 0,
             deposit_limit_crossed_timestamp: 0,
             borrow_limit_crossed_timestamp: 0,
-            accumulated_referrer_fees_sf: 0,
-            pending_referrer_fees_sf: 0,
-            absolute_referral_rate_sf: 0,
+            accumulated_referrer_fees_sf: PodU128::from(0),
+            pending_referrer_fees_sf: PodU128::from(0),
+            absolute_referral_rate_sf: PodU128::from(0),
             market_price_last_updated_ts: 0,
             token_program: Pubkey::default(),
             rewards_amount_available: 0,
@@ -1256,15 +1309,15 @@ impl ReserveLiquidity {
             supply_vault,
             fee_vault,
             total_available_amount: initial_amount_deposited_in_reserve,
-            borrowed_amount_sf: 0,
+            borrowed_amount_sf: PodU128::from(0),
             cumulative_borrow_rate_bsf: BigFractionBytes::from(BigFraction::from(Fraction::ONE)),
-            accumulated_protocol_fees_sf: 0,
-            market_price_sf,
+            accumulated_protocol_fees_sf: PodU128::from(0),
+            market_price_sf: PodU128::from(market_price_sf),
             deposit_limit_crossed_timestamp: 0,
             borrow_limit_crossed_timestamp: 0,
-            accumulated_referrer_fees_sf: 0,
-            pending_referrer_fees_sf: 0,
-            absolute_referral_rate_sf: 0,
+            accumulated_referrer_fees_sf: PodU128::from(0),
+            pending_referrer_fees_sf: PodU128::from(0),
+            absolute_referral_rate_sf: PodU128::from(0),
             market_price_last_updated_ts: 0,
             token_program: mint_token_program,
             rewards_amount_available: 0,
@@ -1275,15 +1328,15 @@ impl ReserveLiquidity {
 
 
     pub fn total_supply(&self) -> Fraction {
-        Fraction::from(self.total_available_amount) + Fraction::from_bits(self.borrowed_amount_sf)
-            - Fraction::from_bits(self.accumulated_protocol_fees_sf)
-            - Fraction::from_bits(self.accumulated_referrer_fees_sf)
-            - Fraction::from_bits(self.pending_referrer_fees_sf)
+        Fraction::from(self.total_available_amount) + self.total_borrow()
+            - self.accumulated_protocol_fees()
+            - self.accumulated_referrer_fees()
+            - self.pending_referrer_fees()
     }
 
 
     pub fn total_borrow(&self) -> Fraction {
-        Fraction::from_bits(self.borrowed_amount_sf)
+        Fraction::from_bits(u128::from(self.borrowed_amount_sf))
     }
 
 
@@ -1301,19 +1354,20 @@ impl ReserveLiquidity {
             .total_available_amount
             .checked_add(repay_amount)
             .ok_or(LendingError::MathOverflow)?;
-        let borrowed_amount_f = Fraction::from_bits(self.borrowed_amount_sf);
+        let borrowed_amount_f = self.total_borrow();
         let safe_settle_amount = min(settle_amount, borrowed_amount_f);
-        self.borrowed_amount_sf = borrowed_amount_f
-            .checked_sub(safe_settle_amount)
-            .ok_or_else(|| {
-                xmsg!(
-                    "Borrowed amount {} cannot be less than settle amount {}",
-                    borrowed_amount_f.to_display(),
-                    safe_settle_amount.to_display()
-                );
-                LendingError::MathOverflow
-            })?
-            .to_bits();
+        self.set_borrowed_amount(
+            borrowed_amount_f
+                .checked_sub(safe_settle_amount)
+                .ok_or_else(|| {
+                    xmsg!(
+                        "Borrowed amount {} cannot be less than settle amount {}",
+                        borrowed_amount_f.to_display(),
+                        safe_settle_amount.to_display()
+                    );
+                    LendingError::MathOverflow
+                })?,
+        );
 
         Ok(())
     }
@@ -1323,8 +1377,8 @@ impl ReserveLiquidity {
 
     pub fn accumulate_early_repay_penalty(&mut self, penalty_lamports: u64) -> LendingResult<()> {
         let penalty_f = Fraction::from_num(penalty_lamports);
-        let accumulated_protocol_fees_f = Fraction::from_bits(self.accumulated_protocol_fees_sf);
-        self.accumulated_protocol_fees_sf = (accumulated_protocol_fees_f + penalty_f).to_bits();
+        let accumulated_protocol_fees_f = self.accumulated_protocol_fees();
+        self.set_accumulated_protocol_fees(accumulated_protocol_fees_f + penalty_f);
         self.total_available_amount += penalty_lamports;
         Ok(())
     }
@@ -1343,8 +1397,8 @@ impl ReserveLiquidity {
 
 
     pub fn add_liquidation_protocol_fee(&mut self, fee_amount: Fraction) -> LendingResult<()> {
-        let accumulated_protocol_fees_f = Fraction::from_bits(self.accumulated_protocol_fees_sf);
-        self.accumulated_protocol_fees_sf = (accumulated_protocol_fees_f + fee_amount).to_bits();
+        let accumulated_protocol_fees_f = self.accumulated_protocol_fees();
+        self.set_accumulated_protocol_fees(accumulated_protocol_fees_f + fee_amount);
         Ok(())
     }
 
@@ -1355,7 +1409,7 @@ impl ReserveLiquidity {
            
             return Fraction::ZERO;
         }
-        Fraction::from_bits(self.borrowed_amount_sf) / total_supply
+        self.total_borrow() / total_supply
     }
 
 
@@ -1369,7 +1423,7 @@ impl ReserveLiquidity {
    
     pub fn liquidity_amount_to_market_value(&self, liquidity_amount: Fraction) -> Fraction {
         let mint_factor_sf = u128::from(self.mint_factor()) * FRACTION_ONE_SCALED;
-        liquidity_amount.full_mul_int_ratio(self.market_price_sf, mint_factor_sf)
+        liquidity_amount.full_mul_int_ratio(self.get_market_price().to_bits(), mint_factor_sf)
     }
 
 
@@ -1377,7 +1431,7 @@ impl ReserveLiquidity {
 
     pub fn market_value_to_liquidity_amount(&self, market_value: Fraction) -> Fraction {
         let mint_factor_sf = u128::from(self.mint_factor()) * FRACTION_ONE_SCALED;
-        market_value.full_mul_int_ratio(mint_factor_sf, self.market_price_sf)
+        market_value.full_mul_int_ratio(mint_factor_sf, self.get_market_price().to_bits())
     }
 
 
@@ -1397,8 +1451,8 @@ impl ReserveLiquidity {
     ) -> LendingResult<()> {
        
         let previous_cumulative_borrow_rate = BigFraction::from(self.cumulative_borrow_rate_bsf);
-        let previous_debt_f = Fraction::from_bits(self.borrowed_amount_sf);
-        let acc_protocol_fees_f = Fraction::from_bits(self.accumulated_protocol_fees_sf);
+        let previous_debt_f = self.total_borrow();
+        let acc_protocol_fees_f = self.accumulated_protocol_fees();
 
        
         let compounded_interest_rate = approximate_compounded_interest(
@@ -1438,10 +1492,10 @@ impl ReserveLiquidity {
 
        
         self.cumulative_borrow_rate_bsf = new_cumulative_borrow_rate.into();
-        self.pending_referrer_fees_sf += max_referrers_fees_f.to_bits();
-        self.accumulated_protocol_fees_sf = new_acc_protocol_fees_f.to_bits();
-        self.borrowed_amount_sf = new_debt_f.to_bits();
-        self.absolute_referral_rate_sf = absolute_referral_rate.to_bits();
+        self.set_pending_referrer_fees(self.pending_referrer_fees() + max_referrers_fees_f);
+        self.set_accumulated_protocol_fees(new_acc_protocol_fees_f);
+        self.set_borrowed_amount(new_debt_f);
+        self.set_absolute_referral_rate(absolute_referral_rate);
 
         Ok(())
     }
@@ -1458,25 +1512,27 @@ impl ReserveLiquidity {
 
 
     pub fn forgive_debt(&mut self, liquidity_amount: Fraction) {
-        let amt = Fraction::from_bits(self.borrowed_amount_sf);
+        let amt = self.total_borrow();
         let new_amt = amt.saturating_sub(liquidity_amount);
-        self.borrowed_amount_sf = new_amt.to_bits();
+        self.set_borrowed_amount(new_amt);
 
        
         let mut remaining = Fraction::from(self.total_available_amount) + new_amt;
-        for fees_sf in [
-            &mut self.accumulated_referrer_fees_sf,
-            &mut self.pending_referrer_fees_sf,    
-            &mut self.accumulated_protocol_fees_sf,
-        ] {
-            let fees = min(Fraction::from_bits(*fees_sf), remaining);
-            remaining -= fees;
-            *fees_sf = fees.to_bits();
-        }
+        let mut keep = |fees: Fraction| {
+            let kept = min(fees, remaining);
+            remaining -= kept;
+            kept
+        };
+       
+        self.set_accumulated_referrer_fees(keep(self.accumulated_referrer_fees()));
+       
+        self.set_pending_referrer_fees(keep(self.pending_referrer_fees()));
+       
+        self.set_accumulated_protocol_fees(keep(self.accumulated_protocol_fees()));
     }
 
     pub fn get_market_price(&self) -> Fraction {
-        Fraction::from_bits(self.market_price_sf)
+        Fraction::from_bits(u128::from(self.market_price_sf))
     }
 }
 
@@ -1509,8 +1565,8 @@ pub struct ReserveCollateral {
     pub mint_total_supply: u64,
 
     pub supply_vault: Pubkey,
-    pub padding1: [u128; 32],
-    pub padding2: [u128; 32],
+    pub padding1: [PodU128; 32],
+    pub padding2: [PodU128; 32],
 }
 
 impl ReserveCollateral {
@@ -1525,8 +1581,8 @@ impl ReserveCollateral {
             mint_pubkey,
             mint_total_supply: initial_collateral_supply,
             supply_vault,
-            padding1: [0; 32],
-            padding2: [0; 32],
+            padding1: [PodU128::from(0); 32],
+            padding2: [PodU128::from(0); 32],
         }
     }
 
@@ -2088,7 +2144,10 @@ impl ReserveConfig {
             borrow_factor_pct,
             deposit_limit: 0,
             borrow_limit: 0, 
-            token_info,
+            token_info: crate::TokenInfo {
+                padding_1: [0; 12],
+                ..token_info
+            },
             deposit_withdrawal_cap,
             debt_withdrawal_cap,
             elevation_groups: overridden_elevation_groups.unwrap_or(elevation_groups),
@@ -2121,6 +2180,8 @@ impl ReserveConfig {
     Copy,
 )]
 #[cfg_attr(feature = "serde", derive(serde::Deserialize, serde::Serialize))]
+
+#[borsh(use_discriminant = false)]
 pub enum ReserveStatus {
     Active = 0,
     Obsolete = 1,

@@ -40,7 +40,7 @@ pub fn initialize_pda_token_account<'info>(
     let space = if is_token_2022 {
         anchor_spl::token_2022::get_account_data_size(
             CpiContext::new(
-                token_program.to_account_info(),
+                token_program.to_account_info().key(),
                 anchor_spl::token_2022::GetAccountDataSize {
                     mint: token_mint.to_account_info(),
                 },
@@ -81,5 +81,4 @@ pub fn initialize_pda_token_account<'info>(
         token_account.to_account_info(),
         token_account_authority.to_account_info(),
     )
-    .map_err(Into::into)
 }

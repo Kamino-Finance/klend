@@ -20,7 +20,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
 
       - name: Install solana-verify
-        run: cargo install --locked solana-verify
+        run: cargo install --locked solana-verify --version 0.6.1
 
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
 
@@ -29,8 +29,10 @@ jobs:
         with:
           shared-key: "build-klend"
 
+      # Agave 4.3.2's image, which builds SBPF v3. solana-verify has no entry for it yet, so it is
+      # passed by digest.
       - name: Build with solana-verify
-        run: solana-verify build
+        run: solana-verify build --library-name kamino_lending --base-image solanafoundation/solana-verifiable-build@sha256:c4af3f46594d74759cf6bb0cc0565ec46a1b6abd66272a5bc969601947df4a3a
 
       - name: Print executable hash
         run: solana-verify get-executable-hash target/deploy/kamino_lending.so

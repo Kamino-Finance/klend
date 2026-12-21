@@ -1,12 +1,9 @@
 use anchor_lang::{prelude::*, Accounts};
 use anchor_spl::{
     token::Token,
-    token_interface::{self, Mint, TokenAccount},
+    token_interface::{Mint, TokenAccount},
 };
-use solana_program::{
-    program_option::COption,
-    sysvar::{instructions::Instructions as SysInstructions, SysvarId},
-};
+use solana_program::program_option::COption;
 
 use crate::{
     gen_signer_seeds,
@@ -42,10 +39,12 @@ pub fn process(ctx: Context<RecoverInvalidTicketCollateral>) -> Result<()> {
     )?;
 
     lending_checks::post_ticket_collateral_recovery_owner_queued_collateral_vault_balance_checks(
-        token_interface::accessor::amount(
+        anchor_spl::token::accessor::amount(
             &ctx.accounts.owner_queued_collateral_vault.to_account_info(),
         )?,
-        token_interface::accessor::amount(&ctx.accounts.user_source_collateral.to_account_info())?,
+        anchor_spl::token::accessor::amount(
+            &ctx.accounts.user_source_collateral.to_account_info(),
+        )?,
         initial_owner_queued_collateral_vault_balance,
         initial_user_source_collateral_balance,
         withdraw_ticket.queued_collateral_amount,
@@ -69,6 +68,7 @@ pub struct RecoverInvalidTicketCollateral<'info> {
 
 
 
+    /// CHECK: The market's authority PDA, checked by `seeds`.
     #[account(
         seeds = [seeds::LENDING_MARKET_AUTH, lending_market.key().as_ref()],
         bump = lending_market.load()?.bump_seed as u8,
@@ -133,12 +133,13 @@ pub struct RecoverInvalidTicketCollateral<'info> {
 
 
 
+    /// CHECK: The ticket's owner (`address`); it only receives the ticket's rent.
     #[account(mut,
         address = withdraw_ticket.load()?.owner,
     )]
     pub withdraw_ticket_owner: AccountInfo<'info>,
 
     /// CHECK: Sysvar Instruction allowing introspection, fixed address
-    #[account(address = SysInstructions::id())]
+    #[account(address = ::solana_program::sysvar::instructions::ID)]
     pub instruction_sysvar_account: AccountInfo<'info>,
 }

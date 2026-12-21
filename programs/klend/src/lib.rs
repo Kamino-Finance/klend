@@ -12,7 +12,10 @@ pub mod lending_market;
 pub mod state;
 pub mod utils;
 
-pub use handlers::handler_clone_reserve_config::ReserveConfigCustomizationArgs;
+pub use handlers::{
+    handler_clone_reserve_config::ReserveConfigCustomizationArgs,
+    handler_set_borrow_order::BorrowOrderConfigArgs,
+};
 pub use lending_market::lending_operations::utils::validate_reserve_config_integrity;
 use utils::constraints::emergency_mode_disabled;
 use withdraw_ticket::ProgressCallbackType;
@@ -64,12 +67,12 @@ pub mod kamino_lending {
         handler_update_lending_market_owner::process(ctx)
     }
 
-    pub fn init_reserve<'info>(ctx: Context<'_, '_, '_, 'info, InitReserve<'info>>) -> Result<()> {
+    pub fn init_reserve<'info>(ctx: Context<'info, InitReserve<'info>>) -> Result<()> {
         handler_init_reserve::process(ctx)
     }
 
     pub fn clone_reserve_config<'info>(
-        ctx: Context<'_, '_, '_, 'info, CloneReserveConfig<'info>>,
+        ctx: Context<'info, CloneReserveConfig<'info>>,
         customizations: ReserveConfigCustomizationArgs,
     ) -> Result<()> {
         handler_clone_reserve_config::process(ctx, customizations)
@@ -182,7 +185,7 @@ pub mod kamino_lending {
     }
 
     #[access_control(emergency_mode_disabled(&ctx.accounts.lending_market))]
-    pub fn refresh_obligation(ctx: Context<RefreshObligation>) -> Result<()> {
+    pub fn refresh_obligation<'info>(ctx: Context<'info, RefreshObligation<'info>>) -> Result<()> {
         handler_refresh_obligation::process(ctx)
     }
 
@@ -232,7 +235,7 @@ pub mod kamino_lending {
     )]
     #[access_control(emergency_mode_disabled(&ctx.accounts.lending_market))]
     pub fn borrow_obligation_liquidity<'info>(
-        ctx: Context<'_, '_, '_, 'info, BorrowObligationLiquidity<'info>>,
+        ctx: Context<'info, BorrowObligationLiquidity<'info>>,
         liquidity_amount: u64,
     ) -> Result<()> {
         handler_borrow_obligation_liquidity::process_v1(ctx, liquidity_amount)
@@ -240,7 +243,7 @@ pub mod kamino_lending {
 
     #[access_control(emergency_mode_disabled(&ctx.accounts.borrow_accounts.lending_market))]
     pub fn borrow_obligation_liquidity_v2<'info>(
-        ctx: Context<'_, '_, '_, 'info, BorrowObligationLiquidityV2<'info>>,
+        ctx: Context<'info, BorrowObligationLiquidityV2<'info>>,
         liquidity_amount: u64,
     ) -> Result<()> {
         handler_borrow_obligation_liquidity::process_v2(ctx, liquidity_amount)
@@ -268,7 +271,7 @@ pub mod kamino_lending {
 
     #[access_control(emergency_mode_disabled(&ctx.accounts.repay_accounts.lending_market))]
     pub fn repay_and_withdraw_and_redeem<'info>(
-        ctx: Context<'_, '_, '_, 'info, RepayAndWithdraw<'info>>,
+        ctx: Context<'info, RepayAndWithdraw<'info>>,
         repay_amount: u64,
         withdraw_collateral_amount: u64,
     ) -> Result<()> {
@@ -276,8 +279,8 @@ pub mod kamino_lending {
     }
 
     #[access_control(emergency_mode_disabled(&ctx.accounts.deposit_accounts.lending_market))]
-    pub fn deposit_and_withdraw(
-        ctx: Context<DepositAndWithdraw>,
+    pub fn deposit_and_withdraw<'info>(
+        ctx: Context<'info, DepositAndWithdraw<'info>>,
         liquidity_amount: u64,
         withdraw_collateral_amount: u64,
     ) -> Result<()> {
@@ -406,7 +409,7 @@ pub mod kamino_lending {
 
     #[access_control(emergency_mode_disabled(&ctx.accounts.order_execution_accounts.lending_market))]
     pub fn execute_obligation_order<'info>(
-        ctx: Context<'_, '_, '_, 'info, ExecuteObligationOrder<'info>>,
+        ctx: Context<'info, ExecuteObligationOrder<'info>>,
         order_index: u8,
         expected_opportunity_type: u8,
         max_given_liquidity_amount: u64,
@@ -537,7 +540,7 @@ pub mod kamino_lending {
 
     #[access_control(emergency_mode_disabled(&ctx.accounts.rollover_accounts.lending_market))]
     pub fn rollover_fixed_term_borrow<'info>(
-        ctx: Context<'_, '_, '_, 'info, RolloverFixedTermBorrow<'info>>,
+        ctx: Context<'info, RolloverFixedTermBorrow<'info>>,
     ) -> Result<()> {
         handler_rollover_fixed_term_borrow::process(ctx)
     }
@@ -547,15 +550,13 @@ pub mod kamino_lending {
         note = "Please use `_v2` variant of the handler instead"
     )]
     #[access_control(emergency_mode_disabled(&ctx.accounts.borrow_accounts.lending_market))]
-    pub fn fill_borrow_order<'info>(
-        ctx: Context<'_, '_, '_, 'info, FillBorrowOrder<'info>>,
-    ) -> Result<()> {
+    pub fn fill_borrow_order<'info>(ctx: Context<'info, FillBorrowOrder<'info>>) -> Result<()> {
         handler_fill_borrow_order::process_v1(ctx)
     }
 
     #[access_control(emergency_mode_disabled(&ctx.accounts.borrow_accounts.lending_market))]
     pub fn fill_borrow_order_v2<'info>(
-        ctx: Context<'_, '_, '_, 'info, FillBorrowOrder<'info>>,
+        ctx: Context<'info, FillBorrowOrder<'info>>,
         order_idx: u8,
     ) -> Result<()> {
         handler_fill_borrow_order::process_v2(ctx, order_idx)
@@ -637,8 +638,11 @@ pub mod kamino_lending {
         handler_update_global_config_admin::process(ctx)
     }
 
+   
+   
+    #[cfg(feature = "idl-build")]
     pub fn idl_missing_types(
-        _ctx: Context<UpdateReserveConfig>,
+        _ctx: Context<IdlMissingTypes>,
         _reserve_farm_kind: ReserveFarmKind,
         _fee_calculation: FeeCalculation,
         _reserve_status: ReserveStatus,
@@ -649,6 +653,10 @@ pub mod kamino_lending {
         unreachable!("This should never be called")
     }
 }
+
+#[cfg(feature = "idl-build")]
+#[derive(Accounts)]
+pub struct IdlMissingTypes {}
 
 #[error_code]
 #[derive(PartialEq, Eq, strum::EnumString, num_enum::TryFromPrimitive)]
@@ -727,8 +735,8 @@ pub enum LendingError {
     MultipleFlashBorrows,
     #[msg("Flash loans are disabled for this reserve")]
     FlashLoansDisabled,
-    #[msg("Switchboard error")]
-    SwitchboardV2Error,
+    #[msg("[DEPRECATED] Switchboard error")]
+    DeprecatedSwitchboardV2Error,
     #[msg("Cannot deserialize the scope price account")]
     CouldNotDeserializeScope,
     #[msg("Price too old")]
@@ -761,10 +769,10 @@ pub enum LendingError {
     NoPriceFound,
     #[msg("Invalid Twap configuration: Twap is enabled but one of the enabled price doesn't have a twap")]
     InvalidTwapConfig,
-    #[msg("Pyth price account does not match configuration")]
-    InvalidPythPriceAccount,
-    #[msg("Switchboard account(s) do not match configuration")]
-    InvalidSwitchboardAccount,
+    #[msg("[DEPRECATED] Pyth price account does not match configuration")]
+    DeprecatedInvalidPythPriceAccount,
+    #[msg("[DEPRECATED] Switchboard account(s) do not match configuration")]
+    DeprecatedInvalidSwitchboardAccount,
     #[msg("Scope price account does not match configuration")]
     InvalidScopePriceAccount,
     #[msg("The obligation has one collateral with an LTV set to 0. Withdraw it before withdrawing other collaterals")]

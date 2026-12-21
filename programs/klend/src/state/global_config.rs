@@ -59,6 +59,8 @@ impl Default for GlobalConfig {
 )]
 // ..
 #[repr(u8)]
+
+#[borsh(use_discriminant = false)]
 pub enum UpdateGlobalConfigMode {
     PendingAdmin = 0,
     FeeCollector = 1,

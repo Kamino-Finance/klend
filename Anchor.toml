@@ -1,15 +1,19 @@
-[features]
-seeds = false
-skip-lint = false
-[programs.localnet]
-klend = "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD"
-
-[registry]
-url = "https://api.apr.dev"
-
 [provider]
-cluster = "localnet"
-wallet = "/wallet.json"
+# these are overridden in the command line, provider wallet still needed for anchor cli
+cluster = "http://127.0.0.1:8899"
+wallet = "./keys/localnet/owner.json"
 
-[scripts]
-test = "yarn run ts-mocha -p ./tsconfig.json -t 1000000 tests/**/*.ts"
+[workspace]
+members = ["programs/klend"]
+
+# Required: without a `[programs.localnet]` entry, every Anchor 1.2 CLI command runs `anchor keys sync`
+# when the Cargo target dir has no `deploy/` (a fresh clone, or after `cargo clean`), which generates a
+# keypair and rewrites the first `declare_id!` in `programs/klend/src/lib.rs` (the staging id) to its
+# random key. Never run `anchor keys sync` here, for the same reason. Building doesn't read the
+# address; only `anchor test`, `localnet` and `deploy` do.
+[programs.localnet]
+kamino_lending = "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD"
+
+# Any other `anchor` re-runs itself as this version, installing it with avm first if needed.
+[toolchain]
+anchor_version = "1.2.2"

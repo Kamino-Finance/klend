@@ -1,14 +1,7 @@
 
 
 
-use anchor_lang::{
-    prelude::*,
-    solana_program::{
-        program_option::COption,
-        sysvar::{instructions::Instructions as SysInstructions, SysvarId},
-    },
-    Accounts,
-};
+use anchor_lang::{prelude::*, solana_program::program_option::COption, Accounts};
 use anchor_spl::{
     associated_token::get_associated_token_address_with_program_id,
     token_interface::{Mint, TokenAccount, TokenInterface},
@@ -101,22 +94,6 @@ pub struct WithdrawProtocolFees<'info> {
     pub token_program: Interface<'info, TokenInterface>,
 
     /// CHECK: Sysvar Instruction allowing introspection, fixed address
-    #[account(address = SysInstructions::id())]
+    #[account(address = ::solana_program::sysvar::instructions::ID)]
     pub instruction_sysvar_account: AccountInfo<'info>,
-}
-
-impl Clone for crate::accounts::WithdrawProtocolFees {
-    fn clone(&self) -> Self {
-        Self {
-            lending_market: self.lending_market,
-            reserve: self.reserve,
-            reserve_liquidity_mint: self.reserve_liquidity_mint,
-            lending_market_authority: self.lending_market_authority,
-            fee_vault: self.fee_vault,
-            token_program: self.token_program,
-            fee_collector_ata: self.fee_collector_ata,
-            global_config: self.global_config,
-            instruction_sysvar_account: self.instruction_sysvar_account,
-        }
-    }
 }

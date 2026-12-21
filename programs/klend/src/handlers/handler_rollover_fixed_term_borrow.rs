@@ -12,9 +12,7 @@ use crate::{
     FixedTermRolloverResult, LendingError, ReserveFarmKind,
 };
 
-pub fn process<'info>(
-    ctx: Context<'_, '_, '_, 'info, RolloverFixedTermBorrow<'info>>,
-) -> Result<()> {
+pub fn process<'info>(ctx: Context<'info, RolloverFixedTermBorrow<'info>>) -> Result<()> {
     let needs_farms_refresh = process_impl(&ctx.accounts.rollover_accounts)?;
     if needs_farms_refresh {
         refresh_farms!(
@@ -201,6 +199,7 @@ pub struct RolloverAccounts<'info> {
 
 
 
+    /// CHECK: The market's authority PDA, checked by `seeds`.
     #[account(
         seeds = [seeds::LENDING_MARKET_AUTH, lending_market.key().as_ref()],
         bump = lending_market.load()?.bump_seed as u8,
@@ -236,7 +235,9 @@ pub struct RolloverAccounts<'info> {
     pub source_borrow_reserve_liquidity: Box<InterfaceAccount<'info, TokenAccount>>,
 
 
-    #[account(mut,
+   
+   
+    #[account(mut, dup,
         address = target_borrow_reserve.load()?.liquidity.supply_vault,
     )]
     pub target_borrow_reserve_liquidity: Box<InterfaceAccount<'info, TokenAccount>>,

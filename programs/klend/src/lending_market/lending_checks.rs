@@ -4,7 +4,7 @@ use anchor_lang::{
     prelude::{AccountInfo, Context, InterfaceAccount, Pubkey},
     require, require_eq, require_gt, require_gte, Key, Result, ToAccountInfo,
 };
-use anchor_spl::token_interface::{self, TokenAccount};
+use anchor_spl::token_interface::TokenAccount;
 
 use crate::{
     fraction::Fraction,
@@ -746,7 +746,7 @@ pub fn capture_reserve_accounting_and_balance(
     Ok(ReserveAccountingAndBalance {
         total_available_liquidity_amount: reserve.total_available_liquidity_amount(),
         borrowed_amount: reserve.liquidity.total_borrow(),
-        vault_balance: token_interface::accessor::amount(
+        vault_balance: anchor_spl::token::accessor::amount(
             &reserve_liquidity_vault.to_account_info(),
         )?,
     })

@@ -90,12 +90,6 @@ where
 pub(super) struct TimestampedPrice {
     pub price_load: Box<dyn FnOnce() -> Result<Fraction>>,
     pub timestamp: u64,
-
-
-
-
-
-    pub is_known_to_be_zero: bool,
 }
 
 impl TimestampedPrice {

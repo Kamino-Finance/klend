@@ -6,6 +6,7 @@ use crate::LendingError;
 
 #[allow(clippy::assign_op_pattern)]
 #[allow(clippy::reversed_empty_ranges)]
+#[allow(clippy::manual_div_ceil)]
 mod uint_types {
     use uint::construct_uint;
     construct_uint! {
@@ -98,7 +99,7 @@ pub trait FractionExtra {
     fn to_sf(&self) -> u128;
     fn from_sf(sf: u128) -> Self;
 
-    fn to_display(&self) -> FractionDisplay;
+    fn to_display(&self) -> FractionDisplay<'_>;
 }
 
 impl FractionExtra for Fraction {
@@ -219,7 +220,7 @@ impl FractionExtra for Fraction {
     }
 
     #[inline]
-    fn to_display(&self) -> FractionDisplay {
+    fn to_display(&self) -> FractionDisplay<'_> {
         FractionDisplay(self)
     }
 }
