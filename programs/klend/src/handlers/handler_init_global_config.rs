@@ -1,17 +1,10 @@
-use anchor_lang::{
-    prelude::*,
-    solana_program::sysvar::{instructions::Instructions as SysInstructions, SysvarId},
-    Accounts,
-};
+use anchor_lang::{prelude::*, Accounts};
 
+#[cfg(not(feature = "idl-build"))]
+use crate::{lending_market::ix_utils, utils::seeds::pda, LendingError};
 use crate::{
-    lending_market::ix_utils,
     state::GlobalConfig,
-    utils::{
-        seeds::{self, pda},
-        GLOBAL_CONFIG_SIZE,
-    },
-    LendingError,
+    utils::{seeds, GLOBAL_CONFIG_SIZE},
 };
 
 #[cfg(not(feature = "idl-build"))]
@@ -54,6 +47,7 @@ pub struct InitGlobalConfig<'info> {
     #[cfg(not(feature = "idl-build"))]
     pub program_data: Account<'info, ProgramData>,
 
+    /// CHECK: IDL build only; the program takes `Account<ProgramData>` at `pda::program_data()`.
     #[cfg(feature = "idl-build")]
     pub program_data: AccountInfo<'info>,
 
@@ -61,6 +55,6 @@ pub struct InitGlobalConfig<'info> {
     pub rent: Sysvar<'info, Rent>,
 
     /// CHECK: Sysvar Instruction allowing introspection, fixed address
-    #[account(address = SysInstructions::id())]
+    #[account(address = ::solana_program::sysvar::instructions::ID)]
     pub instruction_sysvar_account: AccountInfo<'info>,
 }

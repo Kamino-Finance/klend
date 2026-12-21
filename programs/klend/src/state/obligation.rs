@@ -19,8 +19,8 @@ use crate::{
     },
     state::{LastUpdate, LtvMaxWithdrawalCheck, Reserve},
     utils::{
-        accounts::default_array, BigFraction, Fraction, FractionExtra, ELEVATION_GROUP_NONE,
-        OBLIGATION_SIZE, SECONDS_PER_DAY, U256,
+        accounts::default_array, pod::PodU128, BigFraction, Fraction, FractionExtra,
+        ELEVATION_GROUP_NONE, OBLIGATION_SIZE, SECONDS_PER_DAY, U256,
     },
     xmsg, BigFractionBytes, LendingError, ReserveConfig,
 };
@@ -65,18 +65,18 @@ pub struct Obligation {
 
     pub lowest_reserve_deposit_liquidation_ltv: u64,
 
-    pub deposited_value_sf: u128,
+    pub deposited_value_sf: PodU128,
 
 
     pub borrows: [ObligationLiquidity; 5],
 
-    pub borrow_factor_adjusted_debt_value_sf: u128,
+    pub borrow_factor_adjusted_debt_value_sf: PodU128,
 
-    pub borrowed_assets_market_value_sf: u128,
+    pub borrowed_assets_market_value_sf: PodU128,
 
-    pub allowed_borrow_value_sf: u128,
+    pub allowed_borrow_value_sf: PodU128,
 
-    pub unhealthy_borrow_value_sf: u128,
+    pub unhealthy_borrow_value_sf: PodU128,
 
 
     pub padding_deprecated_asset_tiers: [u8; 13],
@@ -146,6 +146,33 @@ pub struct Obligation {
     pub padding_3: [u64; 29],
 }
 
+impl Obligation {
+
+    pub fn deposited_value(&self) -> Fraction {
+        Fraction::from_bits(u128::from(self.deposited_value_sf))
+    }
+
+    pub fn set_deposited_value(&mut self, value: Fraction) {
+        self.deposited_value_sf = PodU128::from(value.to_bits());
+    }
+
+    pub fn set_borrow_factor_adjusted_debt_value(&mut self, value: Fraction) {
+        self.borrow_factor_adjusted_debt_value_sf = PodU128::from(value.to_bits());
+    }
+
+    pub fn set_borrowed_assets_market_value(&mut self, value: Fraction) {
+        self.borrowed_assets_market_value_sf = PodU128::from(value.to_bits());
+    }
+
+    pub fn set_allowed_borrow_value(&mut self, value: Fraction) {
+        self.allowed_borrow_value_sf = PodU128::from(value.to_bits());
+    }
+
+    pub fn set_unhealthy_borrow_value(&mut self, value: Fraction) {
+        self.unhealthy_borrow_value_sf = PodU128::from(value.to_bits());
+    }
+}
+
 impl Default for Obligation {
     fn default() -> Self {
         Self {
@@ -155,13 +182,13 @@ impl Default for Obligation {
             owner: Pubkey::default(),
             deposits: default_array(),
             borrows: default_array(),
-            deposited_value_sf: 0,
-            borrowed_assets_market_value_sf: 0,
-            allowed_borrow_value_sf: 0,
-            unhealthy_borrow_value_sf: 0,
+            deposited_value_sf: PodU128::from(0),
+            borrowed_assets_market_value_sf: PodU128::from(0),
+            allowed_borrow_value_sf: PodU128::from(0),
+            unhealthy_borrow_value_sf: PodU128::from(0),
             padding_deprecated_asset_tiers: default_array(),
             lowest_reserve_deposit_liquidation_ltv: 0,
-            borrow_factor_adjusted_debt_value_sf: 0,
+            borrow_factor_adjusted_debt_value_sf: PodU128::from(0),
             elevation_group: ELEVATION_GROUP_NONE,
             num_of_obsolete_deposit_reserves: 0,
             num_of_obsolete_borrow_reserves: 0,
@@ -188,10 +215,10 @@ impl Display for Obligation {
         write!(
             f,
             "Obligation summary, collateral value ${}, liquidity risk adjusted value ${}, liquidity risk unadjusted value ${} ltv {}%",
-            Fraction::from_bits(self.deposited_value_sf).to_display(),
-            Fraction::from_bits(self.borrow_factor_adjusted_debt_value_sf).to_display(),
-            Fraction::from_bits(self.borrowed_assets_market_value_sf).to_display(),
-            if self.deposited_value_sf > 0 {self.loan_to_value().to_percent().unwrap_or(u16::MAX)} else { 0 },
+            self.deposited_value().to_display(),
+            self.get_bf_adjusted_debt_value().to_display(),
+            self.get_borrowed_assets_market_value().to_display(),
+            if self.deposited_value() > Fraction::ZERO {self.loan_to_value().to_percent().unwrap_or(u16::MAX)} else { 0 },
         )?;
 
         for collateral in self.active_deposits() {
@@ -199,7 +226,7 @@ impl Display for Obligation {
                 f,
                 "\n  Collateral reserve: {}, value: ${}, lamports: {}",
                 collateral.deposit_reserve,
-                Fraction::from_bits(collateral.market_value_sf).to_display(),
+                collateral.market_value().to_display(),
                 collateral.deposited_amount,
             )?;
         }
@@ -247,23 +274,16 @@ impl Obligation {
 
 
     pub fn loan_to_value(&self) -> Fraction {
-        Fraction::from_bits(self.borrow_factor_adjusted_debt_value_sf)
-            / Fraction::from_bits(self.deposited_value_sf)
-    }
-
-    pub fn deposited_value(&self) -> Fraction {
-        Fraction::from_bits(self.deposited_value_sf)
+        self.get_bf_adjusted_debt_value() / self.deposited_value()
     }
 
     pub fn no_bf_loan_to_value(&self) -> Fraction {
-        Fraction::from_bits(self.borrowed_assets_market_value_sf)
-            / Fraction::from_bits(self.deposited_value_sf)
+        self.get_borrowed_assets_market_value() / self.deposited_value()
     }
 
 
     pub fn unhealthy_loan_to_value(&self) -> Fraction {
-        Fraction::from_bits(self.unhealthy_borrow_value_sf)
-            / Fraction::from_bits(self.deposited_value_sf)
+        self.get_unhealthy_borrow_value() / self.deposited_value()
     }
 
 
@@ -305,18 +325,15 @@ impl Obligation {
         let (highest_allowed_borrow_value, withdraw_collateral_ltv_pct) =
             if ltv_max_withdrawal_check == LtvMaxWithdrawalCheck::LiquidationThreshold {
                 (
-                    Fraction::from_bits(self.unhealthy_borrow_value_sf.saturating_sub(1)),
+                    self.get_unhealthy_borrow_value()
+                        .saturating_sub(Fraction::DELTA),
                     reserve_liq_threshold_pct,
                 )
             } else {
-                (
-                    Fraction::from_bits(self.allowed_borrow_value_sf),
-                    reserve_max_ltv_pct,
-                )
+                (self.get_allowed_borrow_value(), reserve_max_ltv_pct)
             };
 
-        let borrow_factor_adjusted_debt_value =
-            Fraction::from_bits(self.borrow_factor_adjusted_debt_value_sf);
+        let borrow_factor_adjusted_debt_value = self.get_bf_adjusted_debt_value();
 
         if highest_allowed_borrow_value <= borrow_factor_adjusted_debt_value {
             return Fraction::ZERO;
@@ -324,7 +341,7 @@ impl Obligation {
 
        
         if withdraw_collateral_ltv_pct == 0 {
-            return Fraction::from_bits(obligation_collateral.market_value_sf);
+            return obligation_collateral.market_value();
         }
 
         highest_allowed_borrow_value.saturating_sub(borrow_factor_adjusted_debt_value) * 100_u128
@@ -335,10 +352,8 @@ impl Obligation {
     pub fn remaining_borrow_value(&self) -> Fraction {
        
        
-        Fraction::from_bits(
-            self.allowed_borrow_value_sf
-                .saturating_sub(self.borrow_factor_adjusted_debt_value_sf),
-        )
+        self.get_allowed_borrow_value()
+            .saturating_sub(self.get_bf_adjusted_debt_value())
     }
 
 
@@ -557,27 +572,30 @@ impl Obligation {
             None
         } else {
             Some(
-                Fraction::from_bits(self.borrows.iter().map(|l| l.borrowed_amount_sf).sum())
+                self.borrows
+                    .iter()
+                    .map(|l| l.borrowed_amount())
+                    .sum::<Fraction>()
                     .to_ceil::<u64>(),
             )
         }
     }
 
     pub fn get_bf_adjusted_debt_value(&self) -> Fraction {
-        Fraction::from_bits(self.borrow_factor_adjusted_debt_value_sf)
+        Fraction::from_bits(u128::from(self.borrow_factor_adjusted_debt_value_sf))
     }
 
     pub fn get_allowed_borrow_value(&self) -> Fraction {
-        Fraction::from_bits(self.allowed_borrow_value_sf)
+        Fraction::from_bits(u128::from(self.allowed_borrow_value_sf))
     }
 
     pub fn get_unhealthy_borrow_value(&self) -> Fraction {
-        Fraction::from_bits(self.unhealthy_borrow_value_sf)
+        Fraction::from_bits(u128::from(self.unhealthy_borrow_value_sf))
     }
 
 
     pub fn get_borrowed_assets_market_value(&self) -> Fraction {
-        Fraction::from_bits(self.borrowed_assets_market_value_sf)
+        Fraction::from_bits(u128::from(self.borrowed_assets_market_value_sf))
     }
 
     pub fn has_referrer(&self) -> bool {
@@ -771,7 +789,7 @@ pub struct ObligationCollateral {
 
     pub deposited_amount: u64,
 
-    pub market_value_sf: u128,
+    pub market_value_sf: PodU128,
 
 
 
@@ -786,7 +804,7 @@ impl ObligationCollateral {
         Self {
             deposit_reserve,
             deposited_amount: 0,
-            market_value_sf: 0,
+            market_value_sf: PodU128::from(0),
             borrowed_amount_against_this_collateral_in_elevation_group: 0,
             padding: [0; 9],
         }
@@ -818,7 +836,11 @@ impl ObligationCollateral {
 
 
     pub fn market_value(&self) -> Fraction {
-        Fraction::from_bits(self.market_value_sf)
+        Fraction::from_bits(u128::from(self.market_value_sf))
+    }
+
+    pub fn set_market_value(&mut self, value: Fraction) {
+        self.market_value_sf = PodU128::from(value.to_bits());
     }
 }
 
@@ -844,11 +866,11 @@ pub struct ObligationLiquidity {
     pub last_borrowed_at_timestamp: u64,
 
 
-    pub borrowed_amount_sf: u128,
+    pub borrowed_amount_sf: PodU128,
 
-    pub market_value_sf: u128,
+    pub market_value_sf: PodU128,
 
-    pub borrow_factor_adjusted_market_value_sf: u128,
+    pub borrow_factor_adjusted_market_value_sf: PodU128,
 
 
     pub borrowed_amount_outside_elevation_groups: u64,
@@ -879,9 +901,9 @@ impl ObligationLiquidity {
             borrow_reserve,
             cumulative_borrow_rate_bsf: cumulative_borrow_rate_bf.into(),
             last_borrowed_at_timestamp: 0,
-            borrowed_amount_sf: 0,
-            market_value_sf: 0,
-            borrow_factor_adjusted_market_value_sf: 0,
+            borrowed_amount_sf: PodU128::from(0),
+            market_value_sf: PodU128::from(0),
+            borrow_factor_adjusted_market_value_sf: PodU128::from(0),
             borrowed_amount_outside_elevation_groups: 0,
             fixed_term_borrow_rollover_config: FixedTermBorrowRolloverConfig::default(),
             borrowed_amount_at_expiration: 0,
@@ -891,12 +913,12 @@ impl ObligationLiquidity {
 
 
     pub fn repay(&mut self, settle_amount: Fraction) {
-        self.borrowed_amount_sf = (self.borrowed_amount() - settle_amount).to_bits();
+        self.set_borrowed_amount(self.borrowed_amount() - settle_amount);
     }
 
 
     pub fn borrow(&mut self, borrow_amount: Fraction, current_timestamp: u64) {
-        self.borrowed_amount_sf = (self.borrowed_amount() + borrow_amount).to_bits();
+        self.set_borrowed_amount(self.borrowed_amount() + borrow_amount);
         self.last_borrowed_at_timestamp = current_timestamp;
     }
 
@@ -912,11 +934,13 @@ impl ObligationLiquidity {
             }
             Ordering::Equal => {}
             Ordering::Greater => {
-                self.borrowed_amount_sf = Self::calculate_amount_with_accrued_interest(
-                    self.borrowed_amount_sf,
-                    former_cumulative_borrow_rate_bsf,
-                    new_cumulative_borrow_rate_bsf,
-                )?;
+                self.set_borrowed_amount(Fraction::from_bits(
+                    Self::calculate_amount_with_accrued_interest(
+                        self.borrowed_amount().to_bits(),
+                        former_cumulative_borrow_rate_bsf,
+                        new_cumulative_borrow_rate_bsf,
+                    )?,
+                ));
                 self.cumulative_borrow_rate_bsf.value = new_cumulative_borrow_rate_bsf.0;
             }
         }
@@ -1004,12 +1028,29 @@ impl ObligationLiquidity {
 
 
     pub fn market_value(&self) -> Fraction {
-        Fraction::from_bits(self.market_value_sf)
+        Fraction::from_bits(u128::from(self.market_value_sf))
+    }
+
+    pub fn set_market_value(&mut self, value: Fraction) {
+        self.market_value_sf = PodU128::from(value.to_bits());
     }
 
 
     pub fn borrowed_amount(&self) -> Fraction {
-        Fraction::from_bits(self.borrowed_amount_sf)
+        Fraction::from_bits(u128::from(self.borrowed_amount_sf))
+    }
+
+    pub fn set_borrowed_amount(&mut self, value: Fraction) {
+        self.borrowed_amount_sf = PodU128::from(value.to_bits());
+    }
+
+
+    pub fn borrow_factor_adjusted_market_value(&self) -> Fraction {
+        Fraction::from_bits(u128::from(self.borrow_factor_adjusted_market_value_sf))
+    }
+
+    pub fn set_borrow_factor_adjusted_market_value(&mut self, value: Fraction) {
+        self.borrow_factor_adjusted_market_value_sf = PodU128::from(value.to_bits());
     }
 
 
@@ -1086,7 +1127,7 @@ impl ObligationLiquidity {
             return Ok(Fraction::ZERO);
         }
 
-        if self.borrowed_amount_sf == 0 {
+        if self.borrowed_amount() == Fraction::ZERO {
             return Ok(Fraction::ZERO);
         }
 
@@ -1342,6 +1383,8 @@ pub enum RolloverMode {
 )]
 #[cfg_attr(feature = "serde", derive(EnumIter))]
 #[repr(u8)]
+
+#[borsh(use_discriminant = false)]
 pub enum UpdateObligationConfigMode {
 
 
@@ -1429,7 +1472,7 @@ pub struct ObligationOrder {
 
 
 
-    pub condition_threshold_sf: u128,
+    pub condition_threshold_sf: PodU128,
 
 
 
@@ -1440,7 +1483,7 @@ pub struct ObligationOrder {
 
 
 
-    pub opportunity_parameter_sf: u128,
+    pub opportunity_parameter_sf: PodU128,
 
 
 
@@ -1520,7 +1563,7 @@ pub struct ObligationOrder {
 
 
 
-    pub padding2: [u128; 1],
+    pub padding2: [PodU128; 1],
 }
 
 impl ObligationOrder {
@@ -1531,7 +1574,11 @@ impl ObligationOrder {
 
 
     pub fn condition_threshold(&self) -> Fraction {
-        Fraction::from_bits(self.condition_threshold_sf)
+        Fraction::from_bits(u128::from(self.condition_threshold_sf))
+    }
+
+    pub fn set_condition_threshold(&mut self, value: Fraction) {
+        self.condition_threshold_sf = PodU128::from(value.to_bits());
     }
 
 
@@ -1541,7 +1588,11 @@ impl ObligationOrder {
 
 
     pub fn opportunity_parameter(&self) -> Fraction {
-        Fraction::from_bits(self.opportunity_parameter_sf)
+        Fraction::from_bits(u128::from(self.opportunity_parameter_sf))
+    }
+
+    pub fn set_opportunity_parameter(&mut self, value: Fraction) {
+        self.opportunity_parameter_sf = PodU128::from(value.to_bits());
     }
 
 
@@ -1711,7 +1762,7 @@ impl ObligationOrder {
                 debt_amount.to_display(),
                 updated_size
             );
-            self.opportunity_parameter_sf = updated_size.to_bits();
+            self.set_opportunity_parameter(updated_size);
         }
 
         updated_size

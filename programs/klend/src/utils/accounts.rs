@@ -1,37 +1,24 @@
 use std::slice::SliceIndex;
 
 use anchor_lang::{
-    err, prelude::error, require, require_eq, Key, Owner, Result, ToAccountInfo, ZeroCopy,
+    err,
+    prelude::error,
+    require, require_eq,
+    solana_program::{
+        account_info::AccountInfo, instruction::AccountMeta, program, pubkey::Pubkey,
+        system_instruction,
+    },
+    Key, Owner, Result, ToAccountInfo, ZeroCopy,
 };
-use anchor_spl::associated_token::get_associated_token_address_with_program_id;
-use solana_program::{
-    account_info::AccountInfo, instruction::AccountMeta, program, pubkey::Pubkey,
-    system_instruction,
+use anchor_spl::associated_token::{
+    get_associated_token_address_with_program_id,
+    spl_associated_token_account::instruction::create_associated_token_account,
 };
-use spl_associated_token_account::instruction::create_associated_token_account;
 
 use crate::{
     state::obligation::Obligation, utils::FatAccountLoader, xmsg, LendingError, ReferrerTokenState,
     Reserve,
 };
-
-#[allow(clippy::derivable_impls)]
-impl Default for crate::accounts::OptionalObligationFarmsAccounts {
-    fn default() -> Self {
-        Self {
-            obligation_farm_user_state: None,
-            reserve_farm_state: None,
-        }
-    }
-}
-
-impl Clone for crate::accounts::OptionalObligationFarmsAccounts {
-    fn clone(&self) -> Self {
-        *self
-    }
-}
-
-impl Copy for crate::accounts::OptionalObligationFarmsAccounts {}
 
 pub fn default_array<T: Default + Copy, const N: usize>() -> [T; N] {
     [T::default(); N]

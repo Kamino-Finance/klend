@@ -1,7 +1,7 @@
 use anchor_lang::{prelude::*, Accounts};
 
 use crate::{
-    utils::{seeds::BASE_SEED_REFERRER_TOKEN_STATE, REFERRER_TOKEN_STATE_SIZE},
+    utils::{seeds::BASE_SEED_REFERRER_TOKEN_STATE, PodU128, REFERRER_TOKEN_STATE_SIZE},
     LendingMarket, ReferrerTokenState, Reserve,
 };
 
@@ -14,8 +14,8 @@ pub fn process(ctx: Context<InitReferrerTokenState>) -> Result<()> {
     *referrer_token_state = ReferrerTokenState {
         referrer,
         mint: reserve.liquidity.mint_pubkey,
-        amount_unclaimed_sf: 0,
-        amount_cumulative_sf: 0,
+        amount_unclaimed_sf: PodU128::from(0),
+        amount_cumulative_sf: PodU128::from(0),
         bump: bump.into(),
         padding: [0; 31],
     };
@@ -35,6 +35,7 @@ pub struct InitReferrerTokenState<'info> {
     )]
     pub reserve: AccountLoader<'info, Reserve>,
 
+    /// CHECK: Any account: only its key is used, as the referrer and a seed of the state.
     pub referrer: AccountInfo<'info>,
 
     #[account(init,

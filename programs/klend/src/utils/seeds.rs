@@ -26,7 +26,7 @@ pub mod pda {
     pub fn program_data_program_id(program_id: &Pubkey) -> Pubkey {
         Pubkey::find_program_address(
             &[program_id.as_ref()],
-            &solana_program::bpf_loader_upgradeable::ID,
+            &anchor_lang::solana_program::bpf_loader_upgradeable::ID,
         )
         .0
     }

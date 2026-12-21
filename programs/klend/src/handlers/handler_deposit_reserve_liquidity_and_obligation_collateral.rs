@@ -1,11 +1,7 @@
-use anchor_lang::{
-    prelude::*,
-    solana_program::sysvar::{instructions::Instructions as SysInstructions, SysvarId},
-    Accounts,
-};
+use anchor_lang::{prelude::*, Accounts};
 use anchor_spl::{
     token::Token,
-    token_interface::{self, Mint, TokenAccount, TokenInterface},
+    token_interface::{Mint, TokenAccount, TokenInterface},
 };
 
 use crate::{
@@ -90,7 +86,7 @@ pub(super) fn process_impl(
 
     check_permissions(
         lending_market,
-        &[&reserve],
+        &[reserve],
         PermissionedOp::DEPOSIT,
         lending_market_permission_acct,
     )?;
@@ -108,7 +104,7 @@ pub(super) fn process_impl(
     )?;
 
     let initial_reserve_token_balance =
-        token_interface::accessor::amount(&accounts.reserve_liquidity_supply.to_account_info())?;
+        anchor_spl::token::accessor::amount(&accounts.reserve_liquidity_supply.to_account_info())?;
     let initial_reserve_available_liquidity = reserve.total_available_liquidity_amount();
     let DepositLiquidityResult {
         liquidity_amount,
@@ -159,7 +155,7 @@ pub(super) fn process_impl(
     )?;
 
     lending_checks::post_transfer_vault_balance_liquidity_reserve_checks(
-        token_interface::accessor::amount(&accounts.reserve_liquidity_supply.to_account_info())
+        anchor_spl::token::accessor::amount(&accounts.reserve_liquidity_supply.to_account_info())
             .unwrap(),
         reserve.total_available_liquidity_amount(),
         initial_reserve_token_balance,
@@ -209,7 +205,9 @@ pub struct DepositReserveLiquidityAndObligationCollateral<'info> {
     #[account(mut, address = reserve.load()?.collateral.supply_vault)]
     pub reserve_destination_deposit_collateral: Box<InterfaceAccount<'info, TokenAccount>>,
 
-    #[account(mut,
+   
+   
+    #[account(mut, dup,
         token::mint = reserve.load()?.liquidity.mint_pubkey,
         token::authority = owner,
     )]
@@ -221,7 +219,7 @@ pub struct DepositReserveLiquidityAndObligationCollateral<'info> {
     pub liquidity_token_program: Interface<'info, TokenInterface>,
 
     /// CHECK: Sysvar Instruction allowing introspection, fixed address
-    #[account(address = SysInstructions::id())]
+    #[account(address = ::solana_program::sysvar::instructions::ID)]
     pub instruction_sysvar_account: AccountInfo<'info>,
 }
 

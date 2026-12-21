@@ -1,12 +1,8 @@
-use anchor_lang::{prelude::*, Accounts};
+use anchor_lang::{prelude::*, solana_program::system_program, Accounts};
 use anchor_spl::{
     associated_token::AssociatedToken,
     token::Token,
-    token_interface::{self, Mint, TokenAccount, TokenInterface},
-};
-use solana_program::{
-    system_program,
-    sysvar::{instructions::Instructions as SysInstructions, SysvarId},
+    token_interface::{Mint, TokenAccount, TokenInterface},
 };
 
 use crate::{
@@ -171,7 +167,7 @@ pub fn process(ctx: Context<WithdrawQueuedLiquidity>) -> Result<bool> {
     }
 
     lending_checks::post_transfer_vault_balance_liquidity_reserve_checks(
-        token_interface::accessor::amount(
+        anchor_spl::token::accessor::amount(
             &ctx.accounts.reserve_liquidity_supply.to_account_info(),
         )?,
         reserve.total_available_liquidity_amount(),
@@ -180,7 +176,7 @@ pub fn process(ctx: Context<WithdrawQueuedLiquidity>) -> Result<bool> {
         LendingAction::Subtractive(liquidity_amount_to_withdraw),
     )?;
     lending_checks::post_transfer_owner_queued_collateral_vault_balance_checks(
-        token_interface::accessor::amount(
+        anchor_spl::token::accessor::amount(
             &ctx.accounts.owner_queued_collateral_vault.to_account_info(),
         )?,
         reserve.withdraw_queue.queued_collateral_amount,
@@ -293,6 +289,7 @@ pub struct WithdrawQueuedLiquidity<'info> {
 
 
 
+    /// CHECK: The market's authority PDA, checked by `seeds`.
     #[account(
         seeds = [seeds::LENDING_MARKET_AUTH, lending_market.key().as_ref()],
         bump = lending_market.load()?.bump_seed as u8,
@@ -346,6 +343,7 @@ pub struct WithdrawQueuedLiquidity<'info> {
    
    
    
+    /// CHECK: The ticket's destination (`address`); the handler checks its mint and owner.
     #[account(mut,
         address = withdraw_ticket.load()?.user_destination_liquidity_ta,
     )]
@@ -372,6 +370,7 @@ pub struct WithdrawQueuedLiquidity<'info> {
 
 
 
+    /// CHECK: The ticket's owner (`address`): gets the ticket's rent and owns any ATA created here.
     #[account(mut,
         address = withdraw_ticket.load()?.owner,
     )]
@@ -399,6 +398,6 @@ pub struct WithdrawQueuedLiquidity<'info> {
     pub progress_callback_custom_account_1: Option<AccountInfo<'info>>,
 
     /// CHECK: Sysvar Instruction allowing introspection, fixed address
-    #[account(address = SysInstructions::id())]
+    #[account(address = ::solana_program::sysvar::instructions::ID)]
     pub instruction_sysvar_account: AccountInfo<'info>,
 }

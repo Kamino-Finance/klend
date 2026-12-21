@@ -17,7 +17,7 @@ pub fn deposit_obligation_collateral_transfer<'a>(
     #[allow(deprecated)]
     token_interface::transfer(
         CpiContext::new(
-            token_program,
+            *token_program.key,
             token_interface::Transfer {
                 from,
                 to,
@@ -48,7 +48,7 @@ pub fn deposit_reserve_liquidity_transfer<'a>(
 ) -> Result<()> {
     token_interface::transfer_checked(
         CpiContext::new(
-            liquidity_token_program.clone(),
+            *liquidity_token_program.key,
             token_interface::TransferChecked {
                 from: source_liquidity_deposit,
                 to: destination_liquidity_deposit,
@@ -87,7 +87,7 @@ pub fn deposit_initial_reserve_liquidity_transfer<'a>(
 
     token_interface::transfer_checked(
         CpiContext::new(
-            liquidity_token_program.clone(),
+            *liquidity_token_program.key,
             token_interface::TransferChecked {
                 from: source_liquidity_deposit,
                 to: destination_liquidity_deposit,
@@ -144,7 +144,7 @@ pub fn withdraw_obligation_collateral_transfer<'a>(
     #[allow(deprecated)]
     token_interface::transfer(
         CpiContext::new_with_signer(
-            token_program,
+            *token_program.key,
             token_interface::Transfer {
                 to: destination_collateral,
                 from: source_collateral,
@@ -206,7 +206,7 @@ pub fn redeem_reserve_collateral_transfer<'a>(
 
     token_interface::transfer_checked(
         CpiContext::new_with_signer(
-            liquidity_token_program,
+            *liquidity_token_program.key,
             token_interface::TransferChecked {
                 from: reserve_liquidity_supply,
                 to: destination_liquidity,
@@ -247,7 +247,7 @@ pub fn withdraw_and_redeem_reserve_collateral_transfer<'a>(
 
     token_interface::transfer_checked(
         CpiContext::new_with_signer(
-            liquidity_token_program,
+            *liquidity_token_program.key,
             token_interface::TransferChecked {
                 from: reserve_liquidity_supply,
                 to: user_destination_liquidity,
@@ -275,7 +275,7 @@ pub fn recover_withdraw_queue_collateral_transfer<'a>(
 ) -> Result<()> {
     token_interface::transfer_checked(
         CpiContext::new_with_signer(
-            collateral_token_program,
+            *collateral_token_program.key,
             token_interface::TransferChecked {
                 from: owner_queued_collateral_vault,
                 to: user_source_collateral,
@@ -301,7 +301,7 @@ pub fn repay_obligation_liquidity_transfer<'a>(
 ) -> Result<()> {
     token_interface::transfer_checked(
         CpiContext::new(
-            token_program,
+            *token_program.key,
             token_interface::TransferChecked {
                 from: user_liquidity,
                 to: reserve_liquidity,
@@ -329,7 +329,7 @@ pub fn borrow_obligation_liquidity_transfer<'a>(
 ) -> Result<()> {
     token_interface::transfer_checked(
         CpiContext::new_with_signer(
-            token_program,
+            *token_program.key,
             token_interface::TransferChecked {
                 from: reserve_liquidity,
                 to: user_liquidity,
@@ -356,7 +356,7 @@ pub fn reserve_fee_transfer<'a>(
 ) -> Result<()> {
     token_interface::transfer_checked(
         CpiContext::new(
-            token_program,
+            *token_program.key,
             token_interface::TransferChecked {
                 from: source_liquidity,
                 to: fee_collector,
@@ -384,7 +384,7 @@ pub fn send_origination_fees_transfer<'a>(
 ) -> Result<()> {
     token_interface::transfer_checked(
         CpiContext::new_with_signer(
-            token_program,
+            *token_program.key,
             token_interface::TransferChecked {
                 to: fee_receiver,
                 from: reserve_liquidity,
@@ -413,7 +413,7 @@ pub fn withdraw_fees_from_reserve<'a>(
 ) -> Result<()> {
     token_interface::transfer_checked(
         CpiContext::new_with_signer(
-            token_program,
+            *token_program.key,
             token_interface::TransferChecked {
                 from: reserve_supply_liquidity,
                 to: fee_receiver,
@@ -440,7 +440,7 @@ pub fn enqueue_collateral_transfer<'a>(
 ) -> Result<()> {
     token_interface::transfer_checked(
         CpiContext::new(
-            collateral_token_program.clone(),
+            *collateral_token_program.key,
             token_interface::TransferChecked {
                 from: user_source_collateral,
                 to: owner_queued_collateral_vault,
@@ -460,7 +460,7 @@ pub fn destination_ata_rent_prepayment_transfer<'a>(
 ) -> Result<()> {
     system_program::transfer(
         CpiContext::new(
-            system_program,
+            *system_program.key,
             system_program::Transfer {
                 from: owner,
                 to: withdraw_ticket,

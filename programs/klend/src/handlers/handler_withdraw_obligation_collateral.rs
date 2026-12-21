@@ -1,8 +1,4 @@
-use anchor_lang::{
-    prelude::*,
-    solana_program::sysvar::{instructions::Instructions as SysInstructions, SysvarId},
-    Accounts,
-};
+use anchor_lang::{prelude::*, Accounts};
 use anchor_spl::{token::Token, token_interface::TokenAccount};
 
 use crate::{
@@ -136,7 +132,7 @@ pub struct WithdrawObligationCollateral<'info> {
     pub token_program: Program<'info, Token>,
 
     /// CHECK: Syvar Instruction allowing introspection, fixed address
-    #[account(address = SysInstructions::id())]
+    #[account(address = ::solana_program::sysvar::instructions::ID)]
     pub instruction_sysvar_account: AccountInfo<'info>,
 }
 

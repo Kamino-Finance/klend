@@ -95,6 +95,8 @@ pub struct WithdrawTicket {
     TryFromPrimitive,
     IntoPrimitive,
 )]
+
+#[borsh(use_discriminant = false)]
 pub enum ProgressCallbackType {
 
     None = 0,
@@ -132,6 +134,8 @@ impl ProgressCallbackType {
     TryFromPrimitive,
     IntoPrimitive,
 )]
+
+#[borsh(use_discriminant = false)]
 pub enum WithdrawTicketProgressEvent {
 
 

@@ -52,11 +52,14 @@ pub fn flash_repay_checks(
 
     let discriminator = FlashBorrowReserveLiquidityArgs::DISCRIMINATOR;
 
-    if ixn.data[..8] != discriminator {
+    if !ixn.data.starts_with(discriminator) {
         xmsg!("Flash repay: Supplied borrow instruction index is not a flash borrow");
         return err!(LendingError::InvalidFlashRepay);
     }
-    let borrow_liquidity_amount = u64::from_le_bytes(ixn.data[8..16].try_into().unwrap());
+   
+    let amount_start = discriminator.len();
+    let borrow_liquidity_amount =
+        u64::from_le_bytes(ixn.data[amount_start..amount_start + 8].try_into().unwrap());
 
    
 
@@ -118,12 +121,12 @@ fn flash_borrow_checks_internal(
             continue;
         }
 
-        if ixn.data[..8] == flash_borrow_discriminator {
+        if ixn.data.starts_with(flash_borrow_discriminator) {
             xmsg!("Multiple flash borrows not allowed");
             return err!(LendingError::MultipleFlashBorrows);
         }
 
-        if ixn.data[..8] == flash_repay_discriminator {
+        if ixn.data.starts_with(flash_repay_discriminator) {
             if found_repay_ix {
                 xmsg!("Multiple flash repays not allowed");
                 return err!(LendingError::MultipleFlashBorrows);
@@ -148,7 +151,9 @@ fn flash_borrow_check_matching_repay(
     repay_ix: &Instruction,
     borrow_index: usize,
 ) -> Result<()> {
-    let repay_ix_data = FlashRepayReserveLiquidityArgs::try_from_slice(&repay_ix.data[8..])?;
+    let repay_ix_data = FlashRepayReserveLiquidityArgs::try_from_slice(
+        &repay_ix.data[FlashRepayReserveLiquidityArgs::DISCRIMINATOR.len()..],
+    )?;
 
     let repay_liquidity_amount = repay_ix_data.liquidity_amount;
     let borrow_instruction_index = repay_ix_data.borrow_instruction_index;

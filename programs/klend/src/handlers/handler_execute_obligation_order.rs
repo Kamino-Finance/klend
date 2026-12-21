@@ -1,10 +1,6 @@
 use std::ops::Deref;
 
-use anchor_lang::{
-    prelude::*,
-    solana_program::sysvar::{instructions::Instructions as SysInstructions, SysvarId},
-    Accounts,
-};
+use anchor_lang::{prelude::*, Accounts};
 use anchor_spl::{
     token::Token,
     token_interface::{Mint, TokenAccount, TokenInterface},
@@ -23,7 +19,7 @@ use crate::{
 };
 
 pub fn process<'info>(
-    ctx: Context<'_, '_, '_, 'info, ExecuteObligationOrder<'info>>,
+    ctx: Context<'info, ExecuteObligationOrder<'info>>,
     order_index: u8,
     expected_opportunity_type: u8,
     max_given_liquidity_amount: u64,
@@ -335,7 +331,9 @@ pub struct ExecuteObligationOrderAccounts<'info> {
 
 
 
-    #[account(mut,
+   
+   
+    #[account(mut, dup,
         token::mint = debt_reserve_liquidity_mint,
         token::authority = executor,
     )]
@@ -350,6 +348,8 @@ pub struct ExecuteObligationOrderAccounts<'info> {
 
 
 
+   
+   
     #[account(mut,
         token::mint = collateral_reserve_liquidity_mint,
         token::authority = executor,
@@ -367,7 +367,7 @@ pub struct ExecuteObligationOrderAccounts<'info> {
     pub collateral_liquidity_token_program: Interface<'info, TokenInterface>,
 
     /// CHECK: Sysvar Instruction allowing introspection, fixed address.
-    #[account(address = SysInstructions::id())]
+    #[account(address = ::solana_program::sysvar::instructions::ID)]
     pub instruction_sysvar_account: AccountInfo<'info>,
 
 

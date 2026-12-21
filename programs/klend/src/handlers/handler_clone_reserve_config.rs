@@ -1,10 +1,6 @@
 use std::ops::{Deref, DerefMut};
 
-use anchor_lang::{
-    prelude::*,
-    solana_program::sysvar::{instructions::Instructions as SysInstructions, SysvarId},
-    Accounts,
-};
+use anchor_lang::{prelude::*, Accounts};
 
 use crate::{
     lending_market::{ix_utils, lending_operations},
@@ -13,7 +9,7 @@ use crate::{
 };
 
 pub fn process<'info>(
-    ctx: Context<'_, '_, '_, 'info, CloneReserveConfig<'info>>,
+    ctx: Context<'info, CloneReserveConfig<'info>>,
     customizations: ReserveConfigCustomizationArgs,
 ) -> Result<()> {
     ix_utils::check_advance_nonce_presence_if_needed(
@@ -68,7 +64,7 @@ pub struct CloneReserveConfig<'info> {
     pub target_reserve: AccountLoader<'info, Reserve>,
 
     /// CHECK: Sysvar Instruction allowing introspection, fixed address
-    #[account(address = SysInstructions::id())]
+    #[account(address = ::solana_program::sysvar::instructions::ID)]
     pub instruction_sysvar_account: AccountInfo<'info>,
 }
 

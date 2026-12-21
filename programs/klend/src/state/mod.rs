@@ -69,14 +69,16 @@ impl UpdateReserveConfigValue {
             UpdateReserveConfigValue::Pubkey(v) => v.as_ref().to_vec(),
             UpdateReserveConfigValue::ScopeChain(chain) => chain.map(|x| x.to_le_bytes()).concat(),
             UpdateReserveConfigValue::Name(v) => v.to_vec(),
-            UpdateReserveConfigValue::Full(config) => config.try_to_vec().unwrap(),
-            UpdateReserveConfigValue::BorrowRateCurve(curve) => curve.try_to_vec().unwrap(),
+            UpdateReserveConfigValue::Full(config) => borsh::to_vec(&config).unwrap(),
+            UpdateReserveConfigValue::BorrowRateCurve(curve) => borsh::to_vec(&curve).unwrap(),
             UpdateReserveConfigValue::WithdrawalCap(cap, interval) => {
-                (*cap, *interval).try_to_vec().unwrap()
+                borsh::to_vec(&(*cap, *interval)).unwrap()
             }
             UpdateReserveConfigValue::ElevationGroups(groups) => groups.to_vec(),
-            UpdateReserveConfigValue::U8Tuple(mode, value) => (*mode, *value).try_to_vec().unwrap(),
-            UpdateReserveConfigValue::ElevationGroupBorrowLimits(e) => e.try_to_vec().unwrap(),
+            UpdateReserveConfigValue::U8Tuple(mode, value) => {
+                borsh::to_vec(&(*mode, *value)).unwrap()
+            }
+            UpdateReserveConfigValue::ElevationGroupBorrowLimits(e) => borsh::to_vec(&e).unwrap(),
         }
     }
 }
@@ -94,6 +96,8 @@ impl UpdateReserveConfigValue {
 )]
 #[cfg_attr(feature = "serde", derive(EnumIter))]
 #[repr(u64)]
+
+#[borsh(use_discriminant = false)]
 pub enum UpdateConfigMode {
     UpdateLoanToValuePct = 1,
     UpdateMaxLiquidationBonusBps = 2,
@@ -115,9 +119,9 @@ pub enum UpdateConfigMode {
     UpdateTokenInfoPriceMaxAge = 18,
     UpdateTokenInfoTwapMaxAge = 19,
     UpdateScopePriceFeed = 20,
-    UpdatePythPrice = 21,
-    UpdateSwitchboardFeed = 22,
-    UpdateSwitchboardTwapFeed = 23,
+    DeprecatedUpdatePythPrice = 21,
+    DeprecatedUpdateSwitchboardFeed = 22,
+    DeprecatedUpdateSwitchboardTwapFeed = 23,
     UpdateBorrowRateCurve = 24,
     DeprecatedUpdateEntireReserveConfig = 25,
     UpdateDebtWithdrawalCap = 26,
@@ -193,7 +197,7 @@ impl UpdateLendingMarketConfigValue {
                 val[..32].copy_from_slice(v.as_ref());
             }
             UpdateLendingMarketConfigValue::ElevationGroup(v) => {
-                val[..72].copy_from_slice(v.try_to_vec().unwrap().as_slice());
+                val[..72].copy_from_slice(borsh::to_vec(&v).unwrap().as_slice());
             }
             UpdateLendingMarketConfigValue::U8Array(value) => {
                 val[..8].copy_from_slice(value);
@@ -219,6 +223,8 @@ impl UpdateLendingMarketConfigValue {
 )]
 #[cfg_attr(feature = "serde", derive(EnumIter))]
 #[repr(u64)]
+
+#[borsh(use_discriminant = false)]
 pub enum UpdateLendingMarketMode {
     UpdateOwner = 0,
     UpdateEmergencyMode = 1,

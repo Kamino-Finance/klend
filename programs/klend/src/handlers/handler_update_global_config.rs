@@ -1,10 +1,6 @@
 use std::fmt::Debug;
 
-use anchor_lang::{
-    prelude::*,
-    solana_program::sysvar::{instructions::Instructions as SysInstructions, SysvarId},
-    Accounts,
-};
+use anchor_lang::{prelude::*, Accounts};
 
 use crate::{
     lending_market::ix_utils,
@@ -45,6 +41,6 @@ pub struct UpdateGlobalConfig<'info> {
     pub global_config: AccountLoader<'info, GlobalConfig>,
 
     /// CHECK: Sysvar Instruction allowing introspection, fixed address
-    #[account(address = SysInstructions::id())]
+    #[account(address = ::solana_program::sysvar::instructions::ID)]
     pub instruction_sysvar_account: AccountInfo<'info>,
 }

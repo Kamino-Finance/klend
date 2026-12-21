@@ -2,7 +2,6 @@ use std::ops::{Deref, DerefMut};
 
 use anchor_lang::{prelude::*, Accounts};
 use anchor_spl::token_interface::{Mint, TokenAccount, TokenInterface};
-use solana_program::sysvar::{instructions::Instructions as SysInstructions, SysvarId};
 
 use super::handler_refresh_obligation_farms_for_reserve::*;
 use crate::{
@@ -16,14 +15,11 @@ use crate::{
 
 
 
-pub fn process_v1<'info>(ctx: Context<'_, '_, '_, 'info, FillBorrowOrder<'info>>) -> Result<()> {
+pub fn process_v1<'info>(ctx: Context<'info, FillBorrowOrder<'info>>) -> Result<()> {
     process_v2(ctx, 0)
 }
 
-pub fn process_v2<'info>(
-    ctx: Context<'_, '_, '_, 'info, FillBorrowOrder<'info>>,
-    order_idx: u8,
-) -> Result<()> {
+pub fn process_v2<'info>(ctx: Context<'info, FillBorrowOrder<'info>>, order_idx: u8) -> Result<()> {
     process_impl(&ctx, usize::from(order_idx))?;
     refresh_farms!(
         ctx.accounts.borrow_accounts,
@@ -37,7 +33,7 @@ pub fn process_v2<'info>(
 }
 
 fn process_impl<'info>(
-    ctx: &Context<'_, '_, '_, 'info, FillBorrowOrder<'info>>,
+    ctx: &Context<'info, FillBorrowOrder<'info>>,
     order_idx: usize,
 ) -> Result<()> {
    
@@ -198,6 +194,7 @@ pub struct FillBorrowOrderAccounts<'info> {
 
 
 
+    /// CHECK: The market's authority PDA, checked by `seeds`.
     #[account(
         seeds = [seeds::LENDING_MARKET_AUTH, lending_market.key().as_ref()],
         bump = lending_market.load()?.bump_seed as u8,
@@ -251,7 +248,7 @@ pub struct FillBorrowOrderAccounts<'info> {
     pub token_program: Interface<'info, TokenInterface>,
 
     /// CHECK: Sysvar Instruction allowing introspection, fixed address
-    #[account(address = SysInstructions::id())]
+    #[account(address = ::solana_program::sysvar::instructions::ID)]
     pub instruction_sysvar_account: AccountInfo<'info>,
 }
 

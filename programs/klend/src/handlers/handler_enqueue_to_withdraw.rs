@@ -1,9 +1,8 @@
 use anchor_lang::{prelude::*, solana_program::program_option::COption, Accounts};
 use anchor_spl::{
     token::Token,
-    token_interface::{self, Mint, TokenAccount},
+    token_interface::{Mint, TokenAccount},
 };
-use solana_program::sysvar::{instructions::Instructions as SysInstructions, SysvarId};
 
 use crate::{
     lending_market::{lending_checks, lending_operations},
@@ -102,7 +101,7 @@ pub fn process(
     }
 
     lending_checks::post_transfer_owner_queued_collateral_vault_balance_checks(
-        token_interface::accessor::amount(
+        anchor_spl::token::accessor::amount(
             &ctx.accounts.owner_queued_collateral_vault.to_account_info(),
         )?,
         reserve.withdraw_queue.queued_collateral_amount,
@@ -179,6 +178,7 @@ pub struct EnqueueToWithdraw<'info> {
     pub lending_market: AccountLoader<'info, LendingMarket>,
 
 
+    /// CHECK: The market's authority PDA, checked by `seeds`.
     #[account(
         seeds = [seeds::LENDING_MARKET_AUTH, lending_market.key().as_ref()],
         bump = lending_market.load()?.bump_seed as u8,
@@ -275,6 +275,6 @@ pub struct EnqueueToWithdraw<'info> {
     pub progress_callback_custom_account_1: Option<AccountInfo<'info>>,
 
     /// CHECK: Sysvar Instruction allowing introspection, fixed address
-    #[account(address = SysInstructions::id())]
+    #[account(address = ::solana_program::sysvar::instructions::ID)]
     pub instruction_sysvar_account: AccountInfo<'info>,
 }

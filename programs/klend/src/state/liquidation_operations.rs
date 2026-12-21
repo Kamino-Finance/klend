@@ -255,8 +255,8 @@ pub fn check_liquidate_obligation(
     }
 
     xmsg!("Obligation is eligible for liquidation, borrowed value (scaled): {}, unhealthy borrow value (scaled): {}, LTV: {}%/{}%, max_allowed_ltv_user {}%, max_allowed_ltv_override {:?}%",
-        Fraction::from_bits(obligation.borrow_factor_adjusted_debt_value_sf).to_display(),
-        Fraction::from_bits(obligation.unhealthy_borrow_value_sf).to_display(),
+        obligation.get_bf_adjusted_debt_value().to_display(),
+        obligation.get_unhealthy_borrow_value().to_display(),
         user_ltv.to_percent().unwrap_or(u64::MAX),
         max_allowed_ltv.to_percent().unwrap_or(u64::MAX),
         max_allowed_ltv_user.to_percent().unwrap_or(u64::MAX),
@@ -325,7 +325,7 @@ fn calculate_liquidation_amounts(
     debt_liquidation_amount: Fraction,
     is_below_min_full_liquidation_value_threshold: bool,
 ) -> (Fraction, u64, u64) {
-    let collateral_value = Fraction::from_bits(collateral.market_value_sf);
+    let collateral_value = collateral.market_value();
     match total_liquidation_value_including_bonus.cmp(&collateral_value) {
         Ordering::Greater => {
             let repay_ratio = collateral_value / total_liquidation_value_including_bonus;
@@ -752,7 +752,9 @@ fn get_secs_since_deleveraging_started(
     let secs_since_deleveraging_started =
         secs_since_margin_call_started.checked_sub(deleveraging_margin_call_period_secs);
     if secs_since_deleveraging_started.is_none() {
-        xmsg!("Reserve is eligible for auto-deleveraging, but margin call period not expired ({secs_since_margin_call_started}/{deleveraging_margin_call_period_secs} seconds)");
+        xmsg!(
+            "Reserve is eligible for auto-deleveraging, but margin call period not expired ({secs_since_margin_call_started}/{deleveraging_margin_call_period_secs} seconds)",
+        );
     }
     secs_since_deleveraging_started
 }

@@ -1,8 +1,4 @@
-use anchor_lang::{
-    prelude::*,
-    solana_program::sysvar::{instructions::Instructions as SysInstructions, SysvarId},
-    Accounts,
-};
+use anchor_lang::{prelude::*, Accounts};
 
 use crate::{
     lending_market::{lending_checks, lending_operations},
@@ -46,6 +42,6 @@ pub struct InitiateObligationOwnershipTransfer<'info> {
     pub obligation: AccountLoader<'info, Obligation>,
 
     /// CHECK: Syvar Instruction allowing introspection, fixed address
-    #[account(address = SysInstructions::id())]
+    #[account(address = ::solana_program::sysvar::instructions::ID)]
     pub instruction_sysvar_account: AccountInfo<'info>,
 }

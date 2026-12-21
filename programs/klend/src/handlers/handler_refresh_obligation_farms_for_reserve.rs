@@ -72,7 +72,7 @@ pub(crate) fn process_impl_refresh_obligation_farms_for_reserve(
     if account_ctx
         .obligation_farm_user_state
         .load()?
-        .active_stake_scaled
+        .active_stake_scaled()
         != u128::from(amount)
     {
         farms_ixs::cpi_set_stake_delegated(account_ctx, reserve, farm_kind, amount)?;

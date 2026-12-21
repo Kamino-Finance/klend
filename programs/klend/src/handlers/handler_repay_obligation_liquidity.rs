@@ -1,9 +1,5 @@
-use anchor_lang::{
-    prelude::*,
-    solana_program::sysvar::{instructions::Instructions as SysInstructions, SysvarId},
-    Accounts,
-};
-use anchor_spl::token_interface::{self, Mint, TokenAccount, TokenInterface};
+use anchor_lang::{prelude::*, Accounts};
+use anchor_spl::token_interface::{Mint, TokenAccount, TokenInterface};
 
 use crate::{
     check_refresh_ixs,
@@ -62,7 +58,7 @@ where
     let obligation = &mut accounts.obligation.load_mut()?;
     let lending_market = &accounts.lending_market.load()?;
 
-    let initial_reserve_token_balance = token_interface::accessor::amount(
+    let initial_reserve_token_balance = anchor_spl::token::accessor::amount(
         &accounts.reserve_destination_liquidity.to_account_info(),
     )?;
     let initial_reserve_available_liquidity = repay_reserve.total_available_liquidity_amount();
@@ -98,7 +94,7 @@ where
     )?;
 
     lending_checks::post_transfer_vault_balance_liquidity_reserve_checks(
-        token_interface::accessor::amount(
+        anchor_spl::token::accessor::amount(
             &accounts.reserve_destination_liquidity.to_account_info(),
         )
         .unwrap(),
@@ -135,12 +131,18 @@ pub struct RepayObligationLiquidity<'info> {
     )]
     pub reserve_liquidity_mint: Box<InterfaceAccount<'info, Mint>>,
 
-    #[account(mut,
+   
+   
+    #[account(mut, dup,
         address = repay_reserve.load()?.liquidity.supply_vault,
     )]
     pub reserve_destination_liquidity: Box<InterfaceAccount<'info, TokenAccount>>,
 
-    #[account(mut,
+   
+   
+   
+   
+    #[account(mut, dup,
         token::mint = repay_reserve.load()?.liquidity.mint_pubkey
     )]
     pub user_source_liquidity: Box<InterfaceAccount<'info, TokenAccount>>,
@@ -149,7 +151,7 @@ pub struct RepayObligationLiquidity<'info> {
 
     /// CHECK: Syvar Instruction allowing introspection, fixed address
     #[account(
-        address = SysInstructions::id(),
+        address = ::solana_program::sysvar::instructions::ID,
         constraint = ix_utils::no_restricted_programs_within_tx(&instruction_sysvar_account)? @ LendingError::TransactionIncludesRestrictedPrograms
     )]
     pub instruction_sysvar_account: AccountInfo<'info>,
@@ -160,6 +162,7 @@ pub struct RepayObligationLiquidity<'info> {
 pub struct RepayObligationLiquidityV2<'info> {
     pub repay_accounts: RepayObligationLiquidity<'info>,
     pub farms_accounts: OptionalObligationFarmsAccounts<'info>,
+    /// CHECK: The market's authority PDA, checked by `seeds`.
     #[account(
         seeds = [seeds::LENDING_MARKET_AUTH, repay_accounts.lending_market.key().as_ref()],
         bump = repay_accounts.lending_market.load()?.bump_seed as u8,

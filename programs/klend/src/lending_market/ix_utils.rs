@@ -3,9 +3,11 @@ use anchor_lang::{
     solana_program::{
         instruction::{get_stack_height, Instruction, TRANSACTION_LEVEL_STACK_HEIGHT},
         system_program,
-        sysvar::instructions::{load_current_index_checked, load_instruction_at_checked},
     },
     Result,
+};
+use solana_program::sysvar::instructions::{
+    load_current_index_checked, load_instruction_at_checked,
 };
 
 use crate::{

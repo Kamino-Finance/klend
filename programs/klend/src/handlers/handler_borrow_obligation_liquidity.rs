@@ -1,11 +1,7 @@
 use std::cell::RefMut;
 
-use anchor_lang::{
-    prelude::*,
-    solana_program::sysvar::{instructions::Instructions as SysInstructions, SysvarId},
-    Accounts,
-};
-use anchor_spl::token_interface::{self, Mint, TokenAccount, TokenInterface};
+use anchor_lang::{prelude::*, Accounts};
+use anchor_spl::token_interface::{Mint, TokenAccount, TokenInterface};
 use lending_checks::validate_referrer_token_state;
 
 use super::handler_refresh_obligation_farms_for_reserve::*;
@@ -22,7 +18,7 @@ use crate::{
 };
 
 pub fn process_v1<'info>(
-    ctx: Context<'_, '_, '_, 'info, BorrowObligationLiquidity<'info>>,
+    ctx: Context<'info, BorrowObligationLiquidity<'info>>,
     liquidity_amount: u64,
 ) -> Result<()> {
     check_refresh_ixs!(
@@ -39,7 +35,7 @@ pub fn process_v1<'info>(
 }
 
 pub fn process_v2<'info>(
-    ctx: Context<'_, '_, '_, 'info, BorrowObligationLiquidityV2<'info>>,
+    ctx: Context<'info, BorrowObligationLiquidityV2<'info>>,
     liquidity_amount: u64,
 ) -> Result<()> {
     borrow_obligation_liquidity_process_impl(
@@ -74,7 +70,7 @@ pub fn borrow_obligation_liquidity_process_impl<'info>(
 
     let remaining_accounts = check_permissions_and_strip(
         lending_market,
-        &[&borrow_reserve],
+        &[borrow_reserve],
         PermissionedOp::BORROW,
         remaining_accounts,
     )?;
@@ -110,7 +106,7 @@ pub fn borrow_obligation_liquidity_process_impl<'info>(
         };
 
     let initial_reserve_token_balance =
-        token_interface::accessor::amount(&accounts.reserve_source_liquidity.to_account_info())?;
+        anchor_spl::token::accessor::amount(&accounts.reserve_source_liquidity.to_account_info())?;
     let initial_reserve_available_liquidity = borrow_reserve.total_available_liquidity_amount();
 
     let CalculateBorrowResult {
@@ -159,7 +155,7 @@ pub fn borrow_obligation_liquidity_process_impl<'info>(
     )?;
 
     lending_checks::post_transfer_vault_balance_liquidity_reserve_checks(
-        token_interface::accessor::amount(&accounts.reserve_source_liquidity.to_account_info())
+        anchor_spl::token::accessor::amount(&accounts.reserve_source_liquidity.to_account_info())
             .unwrap(),
         borrow_reserve.total_available_liquidity_amount(),
         initial_reserve_token_balance,
@@ -221,7 +217,7 @@ pub struct BorrowObligationLiquidity<'info> {
     pub token_program: Interface<'info, TokenInterface>,
 
     /// CHECK: Syvar Instruction allowing introspection, fixed address
-    #[account(address = SysInstructions::id())]
+    #[account(address = ::solana_program::sysvar::instructions::ID)]
     pub instruction_sysvar_account: AccountInfo<'info>,
 }
 

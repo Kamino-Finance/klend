@@ -6,11 +6,26 @@ use crate::{
     utils::accounts::ObligationRemainingAccounts,
 };
 
-pub fn process(ctx: Context<RefreshObligation>) -> Result<()> {
-    let obligation = &mut ctx.accounts.obligation.load_mut()?;
+pub fn process<'info>(ctx: Context<'info, RefreshObligation<'info>>) -> Result<()> {
+    refresh(
+        &ctx.accounts.obligation,
+        &ctx.accounts.lending_market,
+        ctx.remaining_accounts,
+    )
+}
+
+
+
+
+pub(crate) fn refresh<'info>(
+    obligation: &AccountLoader<'info, Obligation>,
+    lending_market: &AccountLoader<'info, LendingMarket>,
+    remaining_accounts: &[AccountInfo<'info>],
+) -> Result<()> {
+    let obligation = &mut obligation.load_mut()?;
     let clock = &Clock::get()?;
-    let lending_market = &ctx.accounts.lending_market.load()?;
-    let other_accounts = ObligationRemainingAccounts::parse(obligation, ctx.remaining_accounts)?;
+    let lending_market = &lending_market.load()?;
+    let other_accounts = ObligationRemainingAccounts::parse(obligation, remaining_accounts)?;
 
     lending_operations::refresh_obligation(
         &crate::ID,

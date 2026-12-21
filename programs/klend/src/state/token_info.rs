@@ -7,10 +7,7 @@ use serde;
 
 #[cfg(feature = "serde")]
 use super::serde_string;
-use crate::{
-    utils::{NULL_PUBKEY, TOKEN_INFO_SIZE},
-    LendingError,
-};
+use crate::utils::{NULL_PUBKEY, TOKEN_INFO_SIZE};
 
 static_assertions::const_assert_eq!(TOKEN_INFO_SIZE, std::mem::size_of::<TokenInfo>());
 static_assertions::const_assert_eq!(0, std::mem::size_of::<TokenInfo>() % 8);
@@ -39,11 +36,7 @@ pub struct TokenInfo {
 
 
     #[cfg_attr(feature = "serde", serde(default))]
-    pub switchboard_configuration: SwitchboardConfiguration,
-
-
-    #[cfg_attr(feature = "serde", serde(default))]
-    pub pyth_configuration: PythConfiguration,
+    pub padding_1: [u64; 12],
 
     pub block_price_usage: u8,
 
@@ -64,121 +57,29 @@ impl std::fmt::Debug for TokenInfo {
             .field("max_age_price_seconds", &self.max_age_price_seconds)
             .field("max_age_twap_seconds", &self.max_age_twap_seconds)
             .field("scope_configuration", &self.scope_configuration)
-            .field("switchboard_configuration", &self.switchboard_configuration)
-            .field("pyth_configuration", &self.pyth_configuration)
             .field("block_price_usage", &self.block_price_usage)
             .finish()
     }
 }
 
 impl TokenInfo {
-
-    pub fn validate_token_info_config(
-        &self,
-        pyth_info: Option<&AccountInfo>,
-        switchboard_price_info: Option<&AccountInfo>,
-        switchboard_twap_info: Option<&AccountInfo>,
-        scope_prices_info: Option<&AccountInfo>,
-    ) -> Result<()> {
-        require!(self.is_valid(), LendingError::InvalidOracleConfig);
-        require!(self.is_twap_config_valid(), LendingError::InvalidTwapConfig);
-        require!(
-            self.check_pyth_acc_matches(pyth_info),
-            LendingError::InvalidPythPriceAccount
-        );
-        require!(
-            self.check_switchboard_acc_matches(switchboard_price_info, switchboard_twap_info),
-            LendingError::InvalidSwitchboardAccount
-        );
-        require!(
-            self.check_scope_acc_matches(scope_prices_info),
-            LendingError::InvalidScopePriceAccount
-        );
-        Ok(())
+    pub fn is_oracle_config_valid(&self) -> bool {
+        self.is_scope_config_valid() && self.is_twap_config_valid()
     }
 
-
-
-
-    #[inline]
-    pub fn is_valid(&self) -> bool {
-        self.scope_configuration.is_valid()
-            && (self.scope_configuration.is_enabled()
-                || self.switchboard_configuration.is_enabled()
-                || self.pyth_configuration.is_enabled())
+    pub(crate) fn is_scope_config_valid(&self) -> bool {
+        self.scope_configuration.is_enabled()
+            && ScopeConfiguration::is_chain_valid(self.scope_configuration.price_chain)
     }
 
+    pub(crate) fn is_twap_config_valid(&self) -> bool {
+        !self.is_twap_enabled()
+            || (self.max_age_twap_seconds > 0 && self.scope_configuration.has_twap())
+    }
 
     #[inline]
     pub fn is_twap_enabled(&self) -> bool {
         self.max_twap_divergence_bps > 0
-    }
-
-
-
-
-
-    #[inline]
-    pub fn is_twap_config_valid(&self) -> bool {
-        if !self.is_twap_enabled() {
-            return true;
-        }
-
-        if self.max_age_twap_seconds == 0 {
-            return false;
-        }
-
-       
-
-        if self.scope_configuration.is_enabled() && !self.scope_configuration.has_twap() {
-            return false;
-        }
-
-        if self.switchboard_configuration.is_enabled() && !self.switchboard_configuration.has_twap()
-        {
-            return false;
-        }
-
-        true
-    }
-
-    #[inline]
-    pub fn check_pyth_acc_matches(&self, pyth_info: Option<&AccountInfo>) -> bool {
-        if self.pyth_configuration.is_enabled() {
-            matches!(pyth_info, Some(a) if *a.key == self.pyth_configuration.price)
-        } else {
-            pyth_info.is_none()
-        }
-    }
-
-    #[inline]
-    pub fn check_switchboard_acc_matches(
-        &self,
-        switchboard_price_info: Option<&AccountInfo>,
-        switchboard_twap_info: Option<&AccountInfo>,
-    ) -> bool {
-        if self.switchboard_configuration.is_enabled() {
-            matches!(
-                switchboard_price_info,
-                Some(a) if *a.key == self.switchboard_configuration.price_aggregator)
-             &&
-            (!self.is_twap_enabled()
-                || matches!(
-                    switchboard_twap_info,
-                    Some(a) if *a.key == self.switchboard_configuration.twap_aggregator
-                ))
-        } else {
-            switchboard_price_info.is_none() && switchboard_twap_info.is_none()
-        }
-    }
-
-    #[inline]
-    pub fn check_scope_acc_matches(&self, scope_prices_info: Option<&AccountInfo>) -> bool {
-        if self.scope_configuration.is_enabled() {
-            matches!(scope_prices_info, Some(a) if *a.key == self.scope_configuration.price_feed)
-        } else {
-            scope_prices_info.is_none()
-        }
     }
 
     pub fn symbol(&self) -> &str {
@@ -235,85 +136,29 @@ impl ScopeConfiguration {
         self.price_feed != Pubkey::default() && self.price_feed != NULL_PUBKEY
     }
 
-    pub fn is_valid(&self) -> bool {
-       
-        !self.is_enabled() || (self.price_chain != [u16::MAX; 4] && self.price_chain != [0; 4])
+    pub fn is_chain_valid(chain: [u16; 4]) -> bool {
+        if chain[0] == u16::MAX || chain == [0; 4] {
+            return false;
+        }
+        let mut ended = false;
+        for entry in chain {
+            if entry == u16::MAX {
+                ended = true;
+            } else if ended || usize::from(entry) >= scope::MAX_ENTRIES {
+                return false;
+            }
+        }
+        true
     }
 
     pub fn has_twap(&self) -> bool {
-        self.twap_chain != [u16::MAX; 4] && self.twap_chain != [0; 4]
+        Self::is_chain_valid(self.twap_chain)
     }
 
 
     pub fn price_feed(&self) -> Option<Pubkey> {
         if self.is_enabled() {
             Some(self.price_feed)
-        } else {
-            None
-        }
-    }
-}
-
-#[derive(BorshDeserialize, BorshSerialize, Debug, PartialEq, Eq, Default)]
-#[cfg_attr(feature = "serde", derive(serde::Deserialize, serde::Serialize))]
-#[cfg_attr(feature = "serde", serde(deny_unknown_fields))]
-#[zero_copy]
-#[repr(C)]
-pub struct SwitchboardConfiguration {
-
-    #[cfg_attr(feature = "serde", serde(with = "serde_string", default))]
-    pub price_aggregator: Pubkey,
-    #[cfg_attr(feature = "serde", serde(with = "serde_string", default))]
-    pub twap_aggregator: Pubkey,
-}
-
-impl SwitchboardConfiguration {
-    pub fn is_enabled(&self) -> bool {
-        self.price_aggregator != Pubkey::default() && self.price_aggregator != NULL_PUBKEY
-    }
-
-    pub fn has_twap(&self) -> bool {
-        self.twap_aggregator != Pubkey::default() && self.twap_aggregator != NULL_PUBKEY
-    }
-
-
-    pub fn price_aggregator(&self) -> Option<Pubkey> {
-        if self.is_enabled() {
-            Some(self.price_aggregator)
-        } else {
-            None
-        }
-    }
-
-
-    pub fn twap_aggregator(&self) -> Option<Pubkey> {
-        if self.has_twap() {
-            Some(self.twap_aggregator)
-        } else {
-            None
-        }
-    }
-}
-
-#[derive(BorshDeserialize, BorshSerialize, Debug, PartialEq, Eq, Default)]
-#[cfg_attr(feature = "serde", derive(serde::Deserialize, serde::Serialize))]
-#[zero_copy]
-#[repr(transparent)]
-pub struct PythConfiguration {
-
-    #[cfg_attr(feature = "serde", serde(with = "serde_string", default))]
-    pub price: Pubkey,
-}
-
-impl PythConfiguration {
-    pub fn is_enabled(&self) -> bool {
-        self.price != Pubkey::default() && self.price != NULL_PUBKEY
-    }
-
-
-    pub fn price(&self) -> Option<Pubkey> {
-        if self.is_enabled() {
-            Some(self.price)
         } else {
             None
         }

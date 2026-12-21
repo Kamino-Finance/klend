@@ -13,16 +13,16 @@ use anchor_lang::{
 use solana_program::{account_info::AccountInfo, instruction::AccountMeta, pubkey::Pubkey};
 
 pub trait AnyAccountLoader<'info, T> {
-    fn get_mut(&self) -> Result<RefMut<T>>;
-    fn get(&self) -> Result<Ref<T>>;
+    fn get_mut(&self) -> Result<RefMut<'_, T>>;
+    fn get(&self) -> Result<Ref<'_, T>>;
     fn get_pubkey(&self) -> Pubkey;
 }
 
 impl<'info, T: ZeroCopy + Owner> AnyAccountLoader<'info, T> for AccountLoader<'info, T> {
-    fn get_mut(&self) -> Result<RefMut<T>> {
+    fn get_mut(&self) -> Result<RefMut<'_, T>> {
         self.load_mut()
     }
-    fn get(&self) -> Result<Ref<T>> {
+    fn get(&self) -> Result<Ref<'_, T>> {
         self.load()
     }
 
@@ -66,11 +66,12 @@ impl<'info, T: ZeroCopy + Owner> FatAccountLoader<'info, T> {
             );
         }
         let data: &[u8] = &acc_info.try_borrow_data()?;
-        if data.len() < T::discriminator().len() {
+        let disc = T::DISCRIMINATOR;
+        if data.len() < disc.len() {
             return Err(ErrorCode::AccountDiscriminatorNotFound.into());
         }
        
-        if data[0..8] != T::discriminator() {
+        if &data[..disc.len()] != disc {
             return Err(ErrorCode::AccountDiscriminatorMismatch.into());
         }
 
@@ -93,23 +94,24 @@ impl<'info, T: ZeroCopy + Owner> FatAccountLoader<'info, T> {
     }
 
 
-    pub fn load(&self) -> Result<Ref<T>> {
+    pub fn load(&self) -> Result<Ref<'_, T>> {
         let data = self.acc_info.try_borrow_data()?;
-        if data.len() < T::discriminator().len() {
+        let disc = T::DISCRIMINATOR;
+        if data.len() < disc.len() {
             return Err(ErrorCode::AccountDiscriminatorNotFound.into());
         }
 
-        if data[0..8] != T::discriminator() {
+        if &data[..disc.len()] != disc {
             return Err(ErrorCode::AccountDiscriminatorMismatch.into());
         }
 
         Ok(Ref::map(data, |data| {
-            bytemuck::from_bytes(&data[8..std::mem::size_of::<T>() + 8])
+            bytemuck::from_bytes(&data[disc.len()..std::mem::size_of::<T>() + disc.len()])
         }))
     }
 
 
-    pub fn load_mut(&self) -> Result<RefMut<T>> {
+    pub fn load_mut(&self) -> Result<RefMut<'_, T>> {
        
        
         if !self.acc_info.is_writable {
@@ -117,22 +119,25 @@ impl<'info, T: ZeroCopy + Owner> FatAccountLoader<'info, T> {
         }
 
         let data = self.acc_info.try_borrow_mut_data()?;
-        if data.len() < T::discriminator().len() {
+        let disc = T::DISCRIMINATOR;
+        if data.len() < disc.len() {
             return Err(ErrorCode::AccountDiscriminatorNotFound.into());
         }
 
-        if data[0..8] != T::discriminator() {
+        if &data[..disc.len()] != disc {
             return Err(ErrorCode::AccountDiscriminatorMismatch.into());
         }
 
         Ok(RefMut::map(data, |data| {
-            bytemuck::from_bytes_mut(&mut data.deref_mut()[8..std::mem::size_of::<T>() + 8])
+            bytemuck::from_bytes_mut(
+                &mut data.deref_mut()[disc.len()..std::mem::size_of::<T>() + disc.len()],
+            )
         }))
     }
 
 
 
-    pub fn load_init(&self) -> Result<RefMut<T>> {
+    pub fn load_init(&self) -> Result<RefMut<'_, T>> {
        
        
         if !self.acc_info.is_writable {
@@ -142,24 +147,24 @@ impl<'info, T: ZeroCopy + Owner> FatAccountLoader<'info, T> {
         let data = self.acc_info.try_borrow_mut_data()?;
 
        
-        let mut disc_bytes = [0u8; 8];
-        disc_bytes.copy_from_slice(&data[..8]);
-        let discriminator = u64::from_le_bytes(disc_bytes);
-        if discriminator != 0 {
+        let disc = T::DISCRIMINATOR;
+        if data[..disc.len()].iter().any(|byte| *byte != 0) {
             return Err(ErrorCode::AccountDiscriminatorAlreadySet.into());
         }
 
         Ok(RefMut::map(data, |data| {
-            bytemuck::from_bytes_mut(&mut data.deref_mut()[8..std::mem::size_of::<T>() + 8])
+            bytemuck::from_bytes_mut(
+                &mut data.deref_mut()[disc.len()..std::mem::size_of::<T>() + disc.len()],
+            )
         }))
     }
 }
 
 impl<'info, T: ZeroCopy + Owner> AnyAccountLoader<'info, T> for FatAccountLoader<'info, T> {
-    fn get_mut(&self) -> Result<RefMut<T>> {
+    fn get_mut(&self) -> Result<RefMut<'_, T>> {
         self.load_mut()
     }
-    fn get(&self) -> Result<Ref<T>> {
+    fn get(&self) -> Result<Ref<'_, T>> {
         self.load()
     }
 

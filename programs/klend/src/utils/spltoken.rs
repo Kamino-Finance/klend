@@ -20,7 +20,7 @@ pub fn mint<'info>(
 ) -> Result<()> {
     anchor_spl::token::mint_to(
         CpiContext::new_with_signer(
-            token_program,
+            *token_program.key,
             anchor_spl::token::MintTo {
                 mint: token_mint,
                 to: user_token_ata,
@@ -43,7 +43,7 @@ pub fn burn<'info>(
 ) -> Result<()> {
     anchor_spl::token::burn(
         CpiContext::new(
-            token_program,
+            *token_program.key,
             anchor_spl::token::Burn {
                 mint: token_mint,
                 from: user_token_ata,
@@ -66,7 +66,7 @@ pub fn burn_with_signer<'info>(
 ) -> Result<()> {
     anchor_spl::token::burn(
         CpiContext::new_with_signer(
-            token_program,
+            *token_program.key,
             anchor_spl::token::Burn {
                 mint: token_mint,
                 from: token_ata,
@@ -109,7 +109,7 @@ pub fn initialize_immutable_owner<'info>(
     account: AccountInfo<'info>,
 ) -> Result<()> {
     let cpi_context = CpiContext::new(
-        token_program,
+        *token_program.key,
         token_2022::InitializeImmutableOwner { account },
     );
 
@@ -125,7 +125,7 @@ pub fn initialize_token_account<'info>(
     authority: AccountInfo<'info>,
 ) -> Result<()> {
     token_2022::initialize_account3(CpiContext::new(
-        token_program,
+        *token_program.key,
         token_2022::InitializeAccount3 {
             mint,
             account: token_account,

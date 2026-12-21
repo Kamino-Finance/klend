@@ -15,7 +15,7 @@ use crate::{
 };
 
 pub fn process<'info>(
-    ctx: Context<'_, '_, '_, 'info, RepayAndWithdraw<'info>>,
+    ctx: Context<'info, RepayAndWithdraw<'info>>,
     repay_amount: u64,
     withdraw_collateral_amount: u64,
 ) -> Result<()> {

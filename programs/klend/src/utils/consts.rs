@@ -1,4 +1,3 @@
-use anchor_lang::solana_program;
 use solana_program::{pubkey, pubkey::Pubkey};
 
 use crate::{
@@ -200,6 +199,10 @@ pub const FLEX_LEND_ID_MAINNET_PROD: Pubkey =
 pub const KAMINO_VAULT_STAGING: Pubkey = pubkey!("STkvh7ostar39Fwr4uZKASs1RNNuYMFMTsE77FiRsL2");
 
 pub const KAMINO_VAULT_MAINNET: Pubkey = pubkey!("KvauGMspG5k6rtzrqqn7WNn3oZdyKqLKwK2XWQ8FLjd");
+
+pub const SCOPE_MAINNET: Pubkey = pubkey!("HFn8GnPADiny6XqUoWE8uRPPxb29ikn4yTuPa9MF2fWJ");
+#[cfg(feature = "staging")]
+pub const SCOPE_STAGING: Pubkey = pubkey!("scpStzYvKzE7DHwsGMP5XLhcMTuLr3feoiC9mJ3yHr5");
 
 #[cfg(feature = "staging")]
 pub const CORRESPONDING_KAMINO_VAULT_PROGRAM_ID: Pubkey = KAMINO_VAULT_STAGING;

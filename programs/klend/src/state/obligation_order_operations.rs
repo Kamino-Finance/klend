@@ -805,7 +805,7 @@ pub(crate) fn calculate_deleverage_execution_amounts(
        
         borrowed_amount.full_mul_int_ratio(
             equivalent_collateral_value.to_bits(),
-            liquidity.market_value_sf,
+            liquidity.market_value().to_bits(),
         )
     } else {
        
@@ -833,13 +833,14 @@ pub(crate) fn calculate_deleverage_execution_amounts(
 
    
     let settled_amount = min(Fraction::from_num(repay_amount), borrowed_amount);
-    let settled_debt_value = liquidity
-        .market_value()
-        .full_mul_int_ratio(settled_amount.to_bits(), liquidity.borrowed_amount_sf);
+    let settled_debt_value = liquidity.market_value().full_mul_int_ratio(
+        settled_amount.to_bits(),
+        liquidity.borrowed_amount().to_bits(),
+    );
     let settled_value = settled_debt_value * premium_factor;
     let seized_value = min(settled_value, entire_collateral_value);
     let bonus_priced_withdraw_collateral_amount = Fraction::from_num(collateral.deposited_amount)
-        .full_mul_int_ratio(seized_value.to_bits(), collateral.market_value_sf)
+        .full_mul_int_ratio(seized_value.to_bits(), collateral.market_value().to_bits())
         .to_floor();
 
    

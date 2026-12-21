@@ -1,8 +1,10 @@
 [package]
 name = "kamino_lending"
-version = "1.28.1"
+version = "1.29.0"
 description = "Kamino lending Solana program"
 edition = "2021"
+# The rustc of platform-tools v1.57, which builds the SBF program.
+rust-version = "1.95"
 license = "BUSL-1.1"
 publish = false
 
@@ -17,33 +19,36 @@ no-idl = []
 no-log-ix-name = []
 cpi = ["no-entrypoint"]
 default = []
-serde = ["dep:serde", "fixed/serde-str"]
+serde = ["dep:serde", "fixed/serde-str", "bitflags/serde"]
 staging = []
-idl-build = ["anchor-lang/idl-build", "anchor-spl/idl-build"]
+idl-build = ["anchor-lang/idl-build", "anchor-spl/idl-build", "pod-types/idl-build"]
 tracing = ["dep:tracing"]
 serialize_caps_interval_values = []
 
+# Above `[dependencies]` on purpose: the public copy of this manifest keeps only what comes before
+# the test dependencies, and it needs these lints too.
+[lints]
+workspace = true
+
 [dependencies]
-anchor-lang = { workspace = true, features = ["event-cpi"] }
+# init-if-needed: enqueue_to_withdraw's `owner_queued_collateral_vault` (otherwise only enabled
+# through farms' features).
+anchor-lang = { workspace = true, features = ["event-cpi", "init-if-needed"] }
 anchor-spl.workspace = true
 solana-program.workspace = true
 solana-security-txt = "1.1.1"
-spl-associated-token-account.workspace = true
 
-# Override anchor to use borsh with the const-generics feature
-# Allows to borsh serialize arrays of any length
 borsh.workspace = true
 bytemuck.workspace = true
+pod-types = { git = "https://github.com/Kamino-Finance/kutils.git", tag = "pod-types-v0.3.0" }
 
-sbod-itf = { git = "https://github.com/Kamino-Finance/scope.git", features = ["no-entrypoint"] }
-scope = { git = "https://github.com/Kamino-Finance/scope.git", package = "scope-types" }
-pyth-solana-receiver-sdk = "0.3.1"
+scope = { git = "https://github.com/Kamino-Finance/scope.git", tag = "release/v0.46.0", package = "scope-types" }
 
-farms = { git = "https://github.com/Kamino-Finance/kfarms.git", features = ["no-entrypoint"] }
+farms = { git = "https://github.com/Kamino-Finance/kfarms.git", tag = "release/v1.8.0", features = ["no-entrypoint"] }
 
 derivative = "2.2.0"
 num_enum = "0.7.0"
-strum = { git = "https://github.com/Kamino-Finance/strum", features = ["derive"], branch = "checked_arithmetics" }
+strum = { version = "0.27", features = ["derive"] }
 
 static_assertions = "1.1.0"
 

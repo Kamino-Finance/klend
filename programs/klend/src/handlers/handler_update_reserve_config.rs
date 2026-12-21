@@ -1,10 +1,6 @@
 use std::ops::Deref;
 
-use anchor_lang::{
-    prelude::*,
-    solana_program::sysvar::{instructions::Instructions as SysInstructions, SysvarId},
-    Accounts,
-};
+use anchor_lang::{prelude::*, Accounts};
 
 use crate::{
     check_advance_nonce_ix_if_needed,
@@ -25,6 +21,7 @@ pub fn process(
     let reserve = &mut ctx.accounts.reserve.load_mut()?;
     let market = ctx.accounts.lending_market.load()?;
 
+    let oracle_was_valid = reserve.config.token_info.is_oracle_config_valid();
     let reserve_usage_was_blocked = reserve.is_usage_blocked();
 
     xmsg!(
@@ -61,7 +58,12 @@ pub fn process(
         market.reserve_rewards_max_apr_bps,
     )?;
 
+    let previous_token_info = reserve.config.token_info;
     lending_operations::update_reserve_config(reserve, mode, value, &clock)?;
+    if reserve.config.token_info != previous_token_info {
+        lending_operations::invalidate_reserve_price(reserve);
+    }
+    let is_unblocking_reserve_usage = reserve_usage_was_blocked && !reserve.is_usage_blocked();
 
     if mode == UpdateConfigMode::UpdateReservePermissionedOps
         && reserve.config.permissioned_ops != 0
@@ -82,15 +84,16 @@ pub fn process(
         xmsg!("WARNING! Skipping validation of the config");
     } else {
        
-        lending_operations::utils::validate_reserve_config_integrity(
+        lending_operations::utils::validate_reserve_config_integrity_with_oracle_check(
             &reserve.config,
             &market,
             ctx.accounts.reserve.key(),
+            oracle_was_valid || is_unblocking_reserve_usage,
         )?;
     }
 
    
-    if reserve_usage_was_blocked && !reserve.is_usage_blocked() {
+    if is_unblocking_reserve_usage {
         require_keys_eq!(
             market.lending_market_owner,
             ctx.accounts.signer.key(),
@@ -133,6 +136,6 @@ pub struct UpdateReserveConfig<'info> {
     reserve: AccountLoader<'info, Reserve>,
 
     /// CHECK: Sysvar Instruction allowing introspection, fixed address
-    #[account(address = SysInstructions::id())]
+    #[account(address = ::solana_program::sysvar::instructions::ID)]
     pub instruction_sysvar_account: AccountInfo<'info>,
 }

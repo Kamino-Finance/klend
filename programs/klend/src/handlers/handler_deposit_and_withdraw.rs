@@ -7,13 +7,15 @@ use crate::{
     handler_withdraw_obligation_collateral_and_redeem_reserve_collateral::{self, *},
     lending_market::lending_operations,
     refresh_farms,
-    utils::permissioning::{requires_permission_and_strip, PermissionedOp},
-    LendingError, LtvMaxWithdrawalCheck, MaxReservesAsCollateralCheck, RefreshObligation,
-    RefreshObligationBumps, ReserveFarmKind,
+    utils::{
+        permissioning::{requires_permission_and_strip, PermissionedOp},
+        Fraction,
+    },
+    LendingError, LtvMaxWithdrawalCheck, MaxReservesAsCollateralCheck, ReserveFarmKind,
 };
 
-pub fn process(
-    ctx: Context<DepositAndWithdraw>,
+pub fn process<'info>(
+    ctx: Context<'info, DepositAndWithdraw<'info>>,
     liquidity_amount: u64,
     withdraw_collateral_amount: u64,
     final_max_reserves_as_collateral_check: MaxReservesAsCollateralCheck,
@@ -27,8 +29,8 @@ pub fn process(
         let obligation = ctx.accounts.deposit_accounts.obligation.load()?;
        
         require_gt!(
-            obligation.deposited_value_sf,
-            0,
+            obligation.deposited_value(),
+            Fraction::ZERO,
             LendingError::ObligationDepositsEmpty
         );
         obligation.loan_to_value()
@@ -72,19 +74,11 @@ pub fn process(
         )?;
     }
 
-    {
-        let refresh_obligation_ctx = Context {
-            program_id: ctx.program_id,
-            accounts: &mut RefreshObligation {
-                obligation: ctx.accounts.deposit_accounts.obligation.clone(),
-                lending_market: ctx.accounts.deposit_accounts.lending_market.clone(),
-            },
-            remaining_accounts,
-            bumps: RefreshObligationBumps {},
-        };
-
-        handler_refresh_obligation::process(refresh_obligation_ctx)?;
-    }
+    handler_refresh_obligation::refresh(
+        &ctx.accounts.deposit_accounts.obligation,
+        &ctx.accounts.deposit_accounts.lending_market,
+        remaining_accounts,
+    )?;
 
     let is_obligation_closed = {
         handler_withdraw_obligation_collateral_and_redeem_reserve_collateral::process_impl(
@@ -135,17 +129,11 @@ pub fn process(
             remaining_accounts.to_vec()
         };
 
-        let refresh_obligation_ctx = Context {
-            program_id: ctx.program_id,
-            accounts: &mut RefreshObligation {
-                obligation: ctx.accounts.deposit_accounts.obligation.clone(),
-                lending_market: ctx.accounts.deposit_accounts.lending_market.clone(),
-            },
-            remaining_accounts: remaining_accounts.as_slice(),
-            bumps: RefreshObligationBumps {},
-        };
-
-        handler_refresh_obligation::process(refresh_obligation_ctx)?;
+        handler_refresh_obligation::refresh(
+            &ctx.accounts.deposit_accounts.obligation,
+            &ctx.accounts.deposit_accounts.lending_market,
+            remaining_accounts.as_slice(),
+        )?;
 
         let mut obligation = ctx.accounts.withdraw_accounts.obligation.load_mut()?;
         obligation.last_update.mark_stale();

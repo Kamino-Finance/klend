@@ -1,7 +1,7 @@
 use anchor_lang::{prelude::*, Accounts};
 use anchor_spl::{
     token::Token,
-    token_interface::{self, Mint, TokenAccount},
+    token_interface::{Mint, TokenAccount},
 };
 use solana_program::program_option::COption;
 
@@ -87,10 +87,10 @@ pub fn process(
 
    
     lending_checks::post_cancel_withdraw_ticket_balance_checks(
-        token_interface::accessor::amount(
+        anchor_spl::token::accessor::amount(
             &ctx.accounts.owner_queued_collateral_vault.to_account_info(),
         )?,
-        token_interface::accessor::amount(
+        anchor_spl::token::accessor::amount(
             &ctx.accounts.user_destination_collateral.to_account_info(),
         )?,
         reserve.withdraw_queue.queued_collateral_amount,
@@ -114,6 +114,7 @@ pub struct CancelWithdrawTicket<'info> {
 
 
 
+    /// CHECK: The market's authority PDA, checked by `seeds`.
     #[account(
         seeds = [seeds::LENDING_MARKET_AUTH, lending_market.key().as_ref()],
         bump = lending_market.load()?.bump_seed as u8,

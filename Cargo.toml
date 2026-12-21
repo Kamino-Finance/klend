@@ -1,6 +1,6 @@
 [workspace]
+members = ["programs/klend"]
 resolver = "2"
-members = ["programs/*"]
 
 [profile.release]
 overflow-checks = true
@@ -11,31 +11,53 @@ lto = 'thin'
 debug-assertions = true
 overflow-checks = true
 
+[profile.dev]
+opt-level = 1 # Use slightly better optimizations.
+
+[profile.dev.package."*"]
+opt-level = 1
+debug = 1 # Line-tables-only for third-party deps (backtraces work, saves disk space)
+
+[profile.dev.build-override]
+opt-level = 1
+debug = false # No debug info for proc macros & build scripts
+
+[profile.ci]
+inherits = "dev"
+debug = false
+incremental = false
+
+[profile.ci.package."*"]
+opt-level = 1
+debug = false
+
+# The solanafoundation/solana-verifiable-build version the program is verified with, not the
+# one matching solana-program in Cargo.lock: Agave 4.3.2, as in CI, whose cargo-build-sbf (4.4.0,
+# platform-tools v1.57) builds SBPF v3 by default. solana-verify has no image for it yet, so
+# scripts/verify-build.sh, publish_klend.py and the release steps pass the image by digest.
+[workspace.metadata.cli]
+solana = "4.3.2"
+
+[workspace.lints.rust]
+# Anchor's and solana-program's macros check the `anchor-debug`, `custom-heap` and `custom-panic`
+# features. They are known cfgs here but not features, so no Cargo build can turn them on:
+# `anchor-debug` doesn't compile with the `msg!` ban, and the other two would drop the allocator and
+# panic handler.
+unexpected_cfgs = { level = "warn", check-cfg = [
+    'cfg(target_os, values("solana"))',
+    'cfg(feature, values("anchor-debug", "custom-heap", "custom-panic"))',
+] }
+
 [workspace.dependencies]
 # Anchor
-anchor-lang = { version = "0.29.0" }
-anchor-client = { version = "0.29.0" }
-anchor-spl = { version = "0.29.0", features = ["dex", "token", "token_2022"] }
+anchor-lang = { version = "1.2.2", default-features = false, features = ["solana-v4"] }
+anchor-spl = { version = "1.2.2", default-features = false, features = ["solana-v4", "token", "token_2022", "token_2022_extensions", "associated_token"] }
 
 # Solana
-solana-program = "~1.17.18"
-solana-sdk = "~1.17.18"
-solana-banks-client = "~1.17.18"
-solana-banks-interface = "~1.17.18"
-solana-address-lookup-table-program = "~1.17.18"
-solana-account-decoder = "~1.17.18"
-spl-token = { version = "3.5.0", features = ["no-entrypoint"] }
-spl-associated-token-account = { version = "1.1.3", features = ["no-entrypoint"] }
+solana-program = "4.1.0"
 
-# Serialization/Deserialization
-# Override anchor to use borsh with the const-generics feature
-# Allows to borsh serialize arrays of any length
-borsh = { version = "0.10.3", features = ["const-generics"] }
+
+borsh = { version = "1.5", features = ["derive"] }
 bytemuck = { version = "1.4.0", features = ["min_const_generics", "derive"] }
 
 serde = { version = "1.0.136", features = ["derive"] }
-serde_json = "1.0.79"
-
-[patch.crates-io]
-pythnet-sdk = { git = "https://github.com/Kamino-Finance/pyth-crosschain.git", branch = "fix/anchor_idl-build_compat" }
-spl-token-2022 = { git = "https://github.com/Kamino-Finance/solana-program-library.git", branch = "spl-token-2022-v0.9.0-patched" }

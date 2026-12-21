@@ -3,22 +3,25 @@ use std::{cell::Ref, convert::TryInto};
 use anchor_lang::{__private::bytemuck, prelude::*, Discriminator};
 pub use scope::OraclePrices as ScopePrices;
 
-use super::{
-    types::{TimestampedPrice, TimestampedPriceWithTwap},
-    utils::price_to_fraction,
-};
+use super::types::{TimestampedPrice, TimestampedPriceWithTwap};
 use crate::{
     dbg_msg,
-    utils::{prices::Price, MAX_PRICE_DECIMALS_U256, NULL_PUBKEY, TARGET_PRICE_DECIMALS, U256},
+    utils::{prices::Price, MAX_PRICE_DECIMALS_U256, TARGET_PRICE_DECIMALS, U256},
     xmsg, LendingError, Result, ScopeConfiguration,
 };
 
 pub(super) fn get_scope_price_and_twap(
     scope_price_account: &AccountInfo,
     conf: &ScopeConfiguration,
-) -> Result<TimestampedPriceWithTwap> {
+) -> Result<Option<TimestampedPriceWithTwap>> {
     let scope_prices = get_price_account(scope_price_account)?;
-    let price = get_price_usd(&scope_prices, conf.price_chain)?;
+    let price = match get_price_usd(&scope_prices, conf.price_chain) {
+        Ok(price) => price,
+        Err(e) => {
+            xmsg!("No valid spot found for scope price, error: {:?}", e);
+            return Ok(None);
+        }
+    };
     let twap = if conf.has_twap() {
         get_price_usd(&scope_prices, conf.twap_chain)
             .map_err(|e| xmsg!("No valid twap found for scope price, error: {:?}", e))
@@ -26,7 +29,7 @@ pub(super) fn get_scope_price_and_twap(
     } else {
         None
     };
-    Ok(TimestampedPriceWithTwap { price, twap })
+    Ok(Some(TimestampedPriceWithTwap { price, twap }))
 }
 
 type ScopePriceId = u16;
@@ -51,25 +54,28 @@ impl From<Price<u64>> for scope::Price {
     }
 }
 
-
-
-
-
-
-fn get_price_account<'a>(scope_price_account: &'a AccountInfo) -> Result<Ref<'a, ScopePrices>> {
-    if *scope_price_account.key == NULL_PUBKEY {
-        return Err(LendingError::InvalidOracleConfig.into());
+fn get_price_account<'a>(account: &'a AccountInfo) -> Result<Ref<'a, ScopePrices>> {
+    #[allow(unused_mut)]
+    let mut owner_valid = *account.owner == crate::utils::SCOPE_MAINNET;
+    #[cfg(feature = "staging")]
+    {
+        owner_valid |= *account.owner == crate::utils::SCOPE_STAGING;
     }
-
-    let data = scope_price_account.try_borrow_data()?;
-
-    let disc_bytes = &data[0..8];
-    if disc_bytes != ScopePrices::discriminator() {
-       
-        return Err(LendingError::CouldNotDeserializeScope.into());
-    }
-
-    Ok(Ref::map(data, |data| bytemuck::from_bytes(&data[8..])))
+    require!(owner_valid, LendingError::InvalidAccountOwner);
+    let data = account.try_borrow_data()?;
+    let disc = ScopePrices::DISCRIMINATOR;
+    require!(
+        data.len() == disc.len() + std::mem::size_of::<ScopePrices>(),
+        LendingError::CouldNotDeserializeScope
+    );
+    require!(
+        data.starts_with(disc),
+        LendingError::CouldNotDeserializeScope
+    );
+    Ref::filter_map(data, |data| {
+        bytemuck::try_from_bytes(&data[disc.len()..]).ok()
+    })
+    .map_err(|_| LendingError::CouldNotDeserializeScope.into())
 }
 
 
@@ -82,6 +88,13 @@ fn get_price_usd(
     if tokens_chain == [0, 0, 0, 0] {
         xmsg!("Scope chain is not initialized properly");
         return err!(LendingError::PriceNotValid);
+    }
+    if tokens_chain
+        .iter()
+        .filter_map(|id| scope_prices.prices.get(usize::from(*id)))
+        .any(|price| price.price.exp > u64::from(MAX_PRICE_DECIMALS_U256))
+    {
+        return err!(LendingError::MathOverflow);
     }
    
     let price_chain_raw = tokens_chain.map(|token_id| get_base_price(scope_prices, token_id));
@@ -96,11 +109,10 @@ fn get_price_usd(
    
     if chain_len == 1 {
         let price = price_chain_raw[0].unwrap();
-        let price_load = Box::new(move || Ok(price_to_fraction(price.0)));
+        let price_load = Box::new(move || checked_price_to_fraction(price.0));
         return Ok(TimestampedPrice {
             price_load,
             timestamp: price.1,
-            is_known_to_be_zero: price.0.value == 0,
         });
     }
 
@@ -111,13 +123,6 @@ fn get_price_usd(
         .map(|x| x.1)
         .min()
         .unwrap();
-
-   
-    let is_known_to_be_zero = price_chain_raw
-        .iter()
-        .take(chain_len)
-        .flatten()
-        .any(|x| x.0.value == 0);
 
     let init_price: Price<U256> = Price {
         value: U256::from(1_u64),
@@ -144,13 +149,12 @@ fn get_price_usd(
             })
             .ok_or_else(|| dbg_msg!(LendingError::MathOverflow))?;
 
-        Ok(price_to_fraction(base_price))
+        checked_price_to_fraction(base_price)
     });
 
     Ok(TimestampedPrice {
         price_load,
         timestamp: oldest_timestamp,
-        is_known_to_be_zero,
     })
 }
 
@@ -161,5 +165,21 @@ fn get_base_price(scope_prices: &ScopePrices, token: ScopePriceId) -> Option<(Pr
         .prices
         .get(usize::from(token))
         .map(|price| (price.price.into(), price.unix_timestamp))
+}
+
+fn checked_price_to_fraction<T: Into<U256> + Copy>(
+    price: Price<T>,
+) -> Result<crate::utils::Fraction> {
+    use crate::fraction::BigFraction;
+    let raw: U256 = price.value.into();
+    require!(
+        raw <= (U256::MAX >> crate::utils::Fraction::FRAC_NBITS),
+        LendingError::MathOverflow
+    );
+    let value = BigFraction::from_num(raw);
+    let value = value / super::utils::ten_pow(price.exp);
+    value
+        .try_into()
+        .map_err(|_| LendingError::MathOverflow.into())
 }
 

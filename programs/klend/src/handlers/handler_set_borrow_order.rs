@@ -1,6 +1,5 @@
 use anchor_lang::{prelude::*, Accounts};
 use anchor_spl::token_interface::{Mint, TokenAccount};
-use solana_program::sysvar::{instructions::Instructions as SysInstructions, SysvarId};
 
 use crate::{
     borrow_order_operations, lending_market::lending_checks, utils::ctx_event_emitter,
@@ -105,7 +104,7 @@ pub struct SetBorrowOrder<'info> {
     pub debt_liquidity_mint: Box<InterfaceAccount<'info, Mint>>,
 
     /// CHECK: Sysvar Instruction allowing introspection, fixed address
-    #[account(address = SysInstructions::id())]
+    #[account(address = ::solana_program::sysvar::instructions::ID)]
     pub instruction_sysvar_account: AccountInfo<'info>,
 }
 

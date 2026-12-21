@@ -49,11 +49,9 @@ impl PermissionedOp {
     }
 }
 
-impl ToString for PermissionedOp {
-    fn to_string(&self) -> String {
-        let mut buffer = String::new();
-        bitflags::parser::to_writer(self, &mut buffer).expect("Failed to serialize PermissionedOp");
-        buffer
+impl std::fmt::Display for PermissionedOp {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        bitflags::parser::to_writer(self, f)
     }
 }
 

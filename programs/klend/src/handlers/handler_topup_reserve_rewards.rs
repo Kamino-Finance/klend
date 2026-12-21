@@ -1,5 +1,5 @@
 use anchor_lang::{prelude::*, Accounts};
-use anchor_spl::token_interface::{self, Mint, TokenAccount, TokenInterface};
+use anchor_spl::token_interface::{Mint, TokenAccount, TokenInterface};
 
 use crate::{
     lending_market::{lending_checks, lending_operations},
@@ -33,7 +33,7 @@ pub fn process(ctx: Context<TopupReserveRewards>, amount: u64) -> Result<()> {
         market.reserve_rewards_max_apr_bps,
     )?;
 
-    let initial_vault_balance = token_interface::accessor::amount(
+    let initial_vault_balance = anchor_spl::token::accessor::amount(
         &ctx.accounts.reserve_liquidity_supply.to_account_info(),
     )?;
     let initial_rewards_amount_available = reserve.liquidity.rewards_amount_available;
@@ -51,7 +51,7 @@ pub fn process(ctx: Context<TopupReserveRewards>, amount: u64) -> Result<()> {
 
     reserve.liquidity.rewards_amount_available += amount;
 
-    let final_vault_balance = token_interface::accessor::amount(
+    let final_vault_balance = anchor_spl::token::accessor::amount(
         &ctx.accounts.reserve_liquidity_supply.to_account_info(),
     )?;
     lending_checks::post_transfer_vault_balance_rewards_deposit_checks(
