@@ -145,8 +145,18 @@ pub struct ReserveLiquidity {
     pub token_program: Pubkey,
     /// Reserve rewards budget remaining for distribution
     pub rewards_amount_available: u64,
-    pub padding2: [u64; 50],
+    /// Prices of the `price_chain` entries that current [Self::market_price_sf] was computed from.
+    pub scope_chain_prices: [ScopeEntryPrice; 4],
+    pub padding2: [u64; 42],
     pub padding3: [PodU128; 32],
+}
+
+/// A price of a Scope entry, in its original format.
+#[derive(Debug, Clone, Copy, Pod, Zeroable)]
+#[repr(C)]
+pub struct ScopeEntryPrice {
+    pub value: u64,
+    pub exp: u64,
 }
 
 // ---------------------------------------------------------------------------

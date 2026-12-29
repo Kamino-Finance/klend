@@ -21,6 +21,11 @@ use crate::{
 ///
 /// Returns: `(borrow_ix, repay_ix)` — a `flash_borrow` instruction and a
 /// `flash_repay` instruction to append after user logic.
+///
+/// If the market has a `permissioning_authority`, and the market or the reserve
+/// sets `PermissionedOp::FLASH_LOAN`, append that authority as the last account of
+/// both returned instructions, as a readonly signer. One signature on the
+/// transaction covers both, and it can be added after the instructions are built.
 pub fn flash_loan(
     user: Pubkey,
     reserve: &ReserveInfo,
