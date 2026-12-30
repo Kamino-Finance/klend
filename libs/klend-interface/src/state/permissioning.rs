@@ -10,9 +10,12 @@ bitflags! {
     /// `tests/alignment.rs` pins them.
     #[derive(Copy, Clone, Debug, PartialEq, Eq)]
     pub struct PermissionedOp: u64 {
-        const DEPOSIT   = 1 << 0;
-        const BORROW    = 1 << 1;
-        const LIQUIDATE = 1 << 2;
+        const DEPOSIT    = 1 << 0;
+        const BORROW     = 1 << 1;
+        const LIQUIDATE  = 1 << 2;
+        /// With the `instructions::flash` builders, append the market's `permissioning_authority`
+        /// as the last account, a readonly signer, of both the flash borrow and the flash repay.
+        const FLASH_LOAN = 1 << 3;
         // REPAY and WITHDRAW are never permissioned.
 
         const NONE = 0;

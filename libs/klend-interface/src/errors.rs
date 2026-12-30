@@ -251,7 +251,7 @@ define_lending_errors! {
     ObligationBorrowRolloverNotApplicable = 160 => "The given borrow is not fixed-term and does not require rolling over",
     ObligationBorrowOutsideRolloverWindow = 161 => "The given borrow is outside the corresponding market-configured rollover window",
     ObligationBorrowRolloverNotEnabledByOwner = 162 => "Obligation's owner did not opt-in for auto-rollover of the given borrow",
-    ObligationBorrowRolloverTargetReserveMismatch = 163 => "Obligation's owner did not allow to roll over into terms offered by the given reserve",
+    ObligationBorrowRolloverTargetReserveMismatch = 163 => "The given reserve does not match the owner's rollover terms or the source reserve",
     BorrowRolloverExecutionDisabled = 164 => "Executing auto-rollover is disabled by market owner",
     ObligationAccountingMismatch = 165 => "Obligation internal state accounting has been unexpectedly modified",
     PartialRolloverValueTooSmall = 166 => "Partial rollover amount is below the market-configured minimum value",
@@ -283,6 +283,7 @@ define_lending_errors! {
     ObligationOrderCollateralMintMismatch = 192 => "The given collateral reserve's mint does not match the order's collateral mint",
     ObligationOrderOpportunityTypeMismatch = 193 => "The order's opportunity type does not match the one expected by the executor",
     ObligationHasActiveObligationOrders = 194 => "Obligation has active obligation orders",
+    ScopePricesNotCoherent = 195 => "Reserves of the obligation read a Scope entry at different prices",
 }
 
 impl std::error::Error for LendingError {}
@@ -375,7 +376,11 @@ mod tests {
             LendingError::from_error_code(6194),
             Some(LendingError::ObligationHasActiveObligationOrders)
         );
-        assert_eq!(LendingError::from_error_code(6195), None);
+        assert_eq!(
+            LendingError::from_error_code(6195),
+            Some(LendingError::ScopePricesNotCoherent)
+        );
+        assert_eq!(LendingError::from_error_code(6196), None);
     }
 
     #[test]

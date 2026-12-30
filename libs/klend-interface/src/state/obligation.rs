@@ -190,7 +190,20 @@ pub struct ObligationCollateral {
     pub deposited_amount: u64,
     pub market_value_sf: PodU128,
     pub borrowed_amount_against_this_collateral_in_elevation_group: u64,
-    pub padding: [u64; 9],
+    pub scope_prices: SavedScopePrices,
+    pub padding: [u64; 6],
+}
+
+/// The Scope prices that a position's market value was computed from, rounded.
+#[derive(Debug, Clone, Copy, Pod, Zeroable)]
+#[repr(C)]
+pub struct SavedScopePrices {
+    /// From the lowest bit: the first 24 bits of the feed's address, then 10 bits for the index of
+    /// each entry.
+    pub feed_and_indexes: u64,
+    /// A rounded code of each entry's price, 0 if unused. Only for equality checks: it does not
+    /// decode to a price as a plain exponent and value.
+    pub prices: [u32; 4],
 }
 
 /// A single borrow position within an obligation.
@@ -206,7 +219,8 @@ pub struct ObligationLiquidity {
     pub borrowed_amount_outside_elevation_groups: u64,
     pub fixed_term_borrow_rollover_config: FixedTermBorrowRolloverConfig,
     pub borrowed_amount_at_expiration: u64,
-    pub padding2: [u64; 4],
+    pub scope_prices: SavedScopePrices,
+    pub padding2: [u64; 1],
 }
 
 /// Fixed-term borrow rollover configuration on an obligation liquidity position.
