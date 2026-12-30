@@ -26,12 +26,12 @@ use crate::{
     state::{DepositLiquidityResult, LastUpdate, TokenInfo},
     utils::{
         accounts::default_array, borrow_rate_curve::BorrowRateCurve, permissioning::PermissionedOp,
-        pod::PodU128, secs::checked_secs_to_slots, ten_pow, BigFraction, Fraction,
-        FRACTION_ONE_SCALED, FULL_BPS, INITIAL_COLLATERAL_RATE, PROGRAM_VERSION,
+        pod::PodU128, prices::ScopePriceId, secs::checked_secs_to_slots, ten_pow, BigFraction,
+        Fraction, FRACTION_ONE_SCALED, FULL_BPS, INITIAL_COLLATERAL_RATE, PROGRAM_VERSION,
         RESERVE_CONFIG_SIZE, RESERVE_SIZE, SECONDS_PER_YEAR, SLOTS_PER_YEAR, U256,
     },
     xmsg, BorrowSize, CalculateBorrowResult, CalculateRepayResult, LendingError, LendingResult,
-    ReferrerTokenState,
+    ReferrerTokenState, ScopeConfiguration,
 };
 
 #[derive(Default, Debug, PartialEq, Eq)]
@@ -245,6 +245,26 @@ impl AccrualDuration {
 }
 
 impl Reserve {
+
+    pub fn scope_readings(&self) -> impl Iterator<Item = ScopeReading> {
+        let ScopeConfiguration {
+            price_feed,
+            price_chain,
+            twap_chain: _,
+        } = self.config.token_info.scope_configuration;
+        price_chain
+            .into_iter()
+            .zip(self.liquidity.scope_chain_prices)
+            .filter(|(_, price)| *price != ScopeEntryPrice::default())
+            .map(move |(index, price)| ScopeReading {
+                entry: ScopeEntryId {
+                    feed: price_feed,
+                    index,
+                },
+                price,
+            })
+    }
+
 
     pub fn init(&mut self, params: InitReserveParams) {
        
@@ -1163,7 +1183,10 @@ pub struct ReserveLiquidity {
 
     pub rewards_amount_available: u64,
 
-    pub padding2: [u64; 50],
+
+    pub scope_chain_prices: [ScopeEntryPrice; 4],
+
+    pub padding2: [u64; 42],
     pub padding3: [PodU128; 32],
 }
 
@@ -1211,6 +1234,29 @@ impl ReserveLiquidity {
     pub fn set_absolute_referral_rate(&mut self, value: Fraction) {
         self.absolute_referral_rate_sf = PodU128::from(value.to_bits());
     }
+}
+
+
+#[derive(Debug, Default, PartialEq, Eq)]
+#[zero_copy]
+#[repr(C)]
+pub struct ScopeEntryPrice {
+    pub value: u64,
+    pub exp: u64,
+}
+
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct ScopeEntryId {
+    pub feed: Pubkey,
+    pub index: ScopePriceId,
+}
+
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ScopeReading {
+    pub entry: ScopeEntryId,
+    pub price: ScopeEntryPrice,
 }
 
 
@@ -1284,6 +1330,7 @@ impl Default for ReserveLiquidity {
             market_price_last_updated_ts: 0,
             token_program: Pubkey::default(),
             rewards_amount_available: 0,
+            scope_chain_prices: Default::default(),
             padding2: default_array(),
             padding3: default_array(),
         }
@@ -1321,6 +1368,7 @@ impl ReserveLiquidity {
             market_price_last_updated_ts: 0,
             token_program: mint_token_program,
             rewards_amount_available: 0,
+            scope_chain_prices: Default::default(),
             padding2: default_array(),
             padding3: default_array(),
         }

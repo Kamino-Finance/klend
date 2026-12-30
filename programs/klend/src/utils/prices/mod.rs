@@ -1,4 +1,5 @@
 mod checks;
+mod saved_scope_prices;
 mod scope;
 mod types;
 mod utils;
@@ -8,9 +9,10 @@ use types::Price;
 pub use utils::MAX_TEN_POW_EXPONENT;
 
 use self::{checks::get_validated_price, scope::get_scope_price_and_twap};
+pub use self::{saved_scope_prices::SavedScopePrices, scope::ScopePriceId};
 use crate::{
-    lending_market::lending_operations::PriceUpdate, utils::Fraction, LendingError,
-    PriceStatusFlags, TokenInfo,
+    lending_market::lending_operations::PriceUpdate, state::ScopeEntryPrice, utils::Fraction,
+    LendingError, PriceStatusFlags, TokenInfo,
 };
 
 #[derive(Debug, Clone)]
@@ -18,6 +20,7 @@ pub struct GetPriceResult {
     pub price: Fraction,
     pub timestamp: u64,
     pub status: PriceStatusFlags,
+    pub scope_chain_prices: [ScopeEntryPrice; 4],
 }
 
 pub(crate) fn get_price(

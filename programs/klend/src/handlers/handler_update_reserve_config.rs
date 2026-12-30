@@ -60,7 +60,7 @@ pub fn process(
 
     let previous_token_info = reserve.config.token_info;
     lending_operations::update_reserve_config(reserve, mode, value, &clock)?;
-    if reserve.config.token_info != previous_token_info {
+    if reserve.config.token_info != previous_token_info || reserve.config.is_emergency_mode() {
         lending_operations::invalidate_reserve_price(reserve);
     }
     let is_unblocking_reserve_usage = reserve_usage_was_blocked && !reserve.is_usage_blocked();

@@ -1,6 +1,7 @@
 use anchor_lang::{err, prelude::*};
 
 use crate::{
+    state::ScopeEntryPrice,
     utils::{prices::utils::ten_pow, Fraction, U256},
     xmsg, LendingError,
 };
@@ -106,5 +107,6 @@ impl TimestampedPrice {
 pub(super) struct TimestampedPriceWithTwap {
     pub price: TimestampedPrice,
     pub twap: Option<TimestampedPrice>,
+    pub scope_chain_prices: [ScopeEntryPrice; 4],
 }
 

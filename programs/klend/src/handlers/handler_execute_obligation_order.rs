@@ -25,6 +25,14 @@ pub fn process<'info>(
     max_given_liquidity_amount: u64,
     min_received_liquidity_amount: u64,
 ) -> Result<()> {
+    lending_checks::check_reserves_match_obligation(
+        &ctx.accounts.order_execution_accounts.obligation,
+        &[
+            &ctx.accounts.order_execution_accounts.collateral_reserve,
+            &ctx.accounts.order_execution_accounts.debt_reserve,
+        ],
+        ctx.remaining_accounts,
+    )?;
     process_impl(
         &ctx.accounts.order_execution_accounts,
         ctx.remaining_accounts,

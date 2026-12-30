@@ -19,6 +19,14 @@ pub fn process<'info>(
     repay_amount: u64,
     withdraw_collateral_amount: u64,
 ) -> Result<()> {
+    lending_checks::check_reserves_match_obligation(
+        &ctx.accounts.withdraw_accounts.obligation,
+        &[
+            &ctx.accounts.repay_accounts.repay_reserve,
+            &ctx.accounts.withdraw_accounts.withdraw_reserve,
+        ],
+        ctx.remaining_accounts,
+    )?;
     process_impl(
         &ctx.accounts.repay_accounts,
         &ctx.accounts.withdraw_accounts,

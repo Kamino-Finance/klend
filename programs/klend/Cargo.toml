@@ -1,6 +1,6 @@
 [package]
 name = "kamino_lending"
-version = "1.29.0"
+version = "1.30.0"
 description = "Kamino lending Solana program"
 edition = "2021"
 # The rustc of platform-tools v1.57, which builds the SBF program.

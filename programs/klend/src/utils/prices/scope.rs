@@ -6,6 +6,7 @@ pub use scope::OraclePrices as ScopePrices;
 use super::types::{TimestampedPrice, TimestampedPriceWithTwap};
 use crate::{
     dbg_msg,
+    state::ScopeEntryPrice,
     utils::{prices::Price, MAX_PRICE_DECIMALS_U256, TARGET_PRICE_DECIMALS, U256},
     xmsg, LendingError, Result, ScopeConfiguration,
 };
@@ -29,10 +30,32 @@ pub(super) fn get_scope_price_and_twap(
     } else {
         None
     };
-    Ok(Some(TimestampedPriceWithTwap { price, twap }))
+    Ok(Some(TimestampedPriceWithTwap {
+        price,
+        twap,
+        scope_chain_prices: get_chain_prices(&scope_prices, conf.price_chain),
+    }))
 }
 
-type ScopePriceId = u16;
+
+fn get_chain_prices(
+    scope_prices: &ScopePrices,
+    chain: ScopeConversionChain,
+) -> [ScopeEntryPrice; 4] {
+    let mut chain_prices = [ScopeEntryPrice::default(); 4];
+    for (chain_price, entry) in chain_prices.iter_mut().zip(chain) {
+        let Some(dated_price) = scope_prices.prices.get(usize::from(entry)) else {
+            break;
+        };
+        *chain_price = ScopeEntryPrice {
+            value: dated_price.price.value,
+            exp: dated_price.price.exp,
+        };
+    }
+    chain_prices
+}
+
+pub type ScopePriceId = u16;
 
 type ScopeConversionChain = [ScopePriceId; 4];
 

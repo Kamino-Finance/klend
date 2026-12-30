@@ -20,7 +20,7 @@ use crate::{
     state::{LastUpdate, LtvMaxWithdrawalCheck, Reserve},
     utils::{
         accounts::default_array, pod::PodU128, BigFraction, Fraction, FractionExtra,
-        ELEVATION_GROUP_NONE, OBLIGATION_SIZE, SECONDS_PER_DAY, U256,
+        SavedScopePrices, ELEVATION_GROUP_NONE, OBLIGATION_SIZE, SECONDS_PER_DAY, U256,
     },
     xmsg, BigFractionBytes, LendingError, ReserveConfig,
 };
@@ -795,7 +795,9 @@ pub struct ObligationCollateral {
 
 
     pub borrowed_amount_against_this_collateral_in_elevation_group: u64,
-    pub padding: [u64; 9],
+
+    pub scope_prices: SavedScopePrices,
+    pub padding: [u64; 6],
 }
 
 impl ObligationCollateral {
@@ -806,7 +808,8 @@ impl ObligationCollateral {
             deposited_amount: 0,
             market_value_sf: PodU128::from(0),
             borrowed_amount_against_this_collateral_in_elevation_group: 0,
-            padding: [0; 9],
+            scope_prices: SavedScopePrices::default(),
+            padding: [0; 6],
         }
     }
 
@@ -891,7 +894,10 @@ pub struct ObligationLiquidity {
 
     pub borrowed_amount_at_expiration: u64,
 
-    pub padding2: [u64; 4],
+
+    pub scope_prices: SavedScopePrices,
+
+    pub padding2: [u64; 1],
 }
 
 impl ObligationLiquidity {
@@ -907,6 +913,7 @@ impl ObligationLiquidity {
             borrowed_amount_outside_elevation_groups: 0,
             fixed_term_borrow_rollover_config: FixedTermBorrowRolloverConfig::default(),
             borrowed_amount_at_expiration: 0,
+            scope_prices: SavedScopePrices::default(),
             padding2: default_array(),
         }
     }

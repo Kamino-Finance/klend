@@ -22,7 +22,11 @@ pub(super) fn get_validated_price(
    
     let unix_timestamp = u64::try_from(unix_timestamp).unwrap();
 
-    let TimestampedPriceWithTwap { price, twap } = price_and_twap;
+    let TimestampedPriceWithTwap {
+        price,
+        twap,
+        scope_chain_prices,
+    } = price_and_twap;
 
     let mut price_status = PriceStatusFlags::empty();
     let price_label = token_info.symbol();
@@ -102,6 +106,7 @@ pub(super) fn get_validated_price(
         price: price_dec,
         timestamp: price_timestamp,
         status: price_status,
+        scope_chain_prices,
     })
 }
 

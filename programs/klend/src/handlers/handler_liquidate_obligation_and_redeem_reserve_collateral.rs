@@ -32,6 +32,11 @@ pub fn process_v1(
         ReserveFarmKind::Collateral,
         ReserveFarmKind::Debt
     );
+    lending_checks::check_reserves_match_obligation(
+        &ctx.accounts.obligation,
+        &[&ctx.accounts.repay_reserve, &ctx.accounts.withdraw_reserve],
+        ctx.remaining_accounts,
+    )?;
     process_impl(
         ctx.accounts,
         ctx.remaining_accounts,
@@ -47,6 +52,14 @@ pub fn process_v2(
     min_received_liquidity_amount: u64,
     max_allowed_ltv_override_percent: u64,
 ) -> Result<()> {
+    lending_checks::check_reserves_match_obligation(
+        &ctx.accounts.liquidation_accounts.obligation,
+        &[
+            &ctx.accounts.liquidation_accounts.repay_reserve,
+            &ctx.accounts.liquidation_accounts.withdraw_reserve,
+        ],
+        ctx.remaining_accounts,
+    )?;
     process_impl(
         &ctx.accounts.liquidation_accounts,
         ctx.remaining_accounts,

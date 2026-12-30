@@ -995,7 +995,7 @@ pub enum LendingError {
     ObligationBorrowOutsideRolloverWindow,
     #[msg("Obligation's owner did not opt-in for auto-rollover of the given borrow")]
     ObligationBorrowRolloverNotEnabledByOwner,
-    #[msg("Obligation's owner did not allow to roll over into terms offered by the given reserve")]
+    #[msg("The given reserve does not match the owner's rollover terms or the source reserve")]
     ObligationBorrowRolloverTargetReserveMismatch,
     #[msg("Executing auto-rollover is disabled by market owner")]
     BorrowRolloverExecutionDisabled,
@@ -1063,6 +1063,8 @@ pub enum LendingError {
     ObligationOrderOpportunityTypeMismatch,
     #[msg("Obligation has active obligation orders")]
     ObligationHasActiveObligationOrders,
+    #[msg("Reserves of the obligation read a Scope entry at different prices")]
+    ScopePricesNotCoherent,
 }
 
 pub type LendingResult<T = ()> = std::result::Result<T, LendingError>;

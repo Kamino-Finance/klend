@@ -17,6 +17,11 @@ pub fn process_v1(ctx: Context<RepayObligationLiquidity>, liquidity_amount: u64)
         ctx.accounts.repay_reserve,
         ReserveFarmKind::Debt
     );
+    lending_checks::check_reserves_match_obligation(
+        &ctx.accounts.obligation,
+        &[&ctx.accounts.repay_reserve],
+        ctx.remaining_accounts,
+    )?;
 
     process_impl(
         ctx.accounts,
@@ -26,6 +31,11 @@ pub fn process_v1(ctx: Context<RepayObligationLiquidity>, liquidity_amount: u64)
 }
 
 pub fn process_v2(ctx: Context<RepayObligationLiquidityV2>, liquidity_amount: u64) -> Result<()> {
+    lending_checks::check_reserves_match_obligation(
+        &ctx.accounts.repay_accounts.obligation,
+        &[&ctx.accounts.repay_accounts.repay_reserve],
+        ctx.remaining_accounts,
+    )?;
     process_impl(
         &ctx.accounts.repay_accounts,
         ctx.remaining_accounts.iter(),
