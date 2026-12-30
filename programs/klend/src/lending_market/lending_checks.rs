@@ -1,15 +1,20 @@
 use anchor_lang::{
     accounts::account_loader::AccountLoader,
     err, error,
-    prelude::{AccountInfo, Context, InterfaceAccount, Pubkey},
-    require, require_eq, require_gt, require_gte, Key, Result, ToAccountInfo,
+    prelude::{AccountInfo, Clock, Context, InterfaceAccount, Pubkey, SolanaSysvar},
+    require, require_eq, require_gt, require_gte, Discriminator, Key, Result, ToAccountInfo,
 };
 use anchor_spl::token_interface::TokenAccount;
 
 use crate::{
     fraction::Fraction,
     handlers::*,
-    lending_market::ix_utils,
+    lending_market::{
+        ix_utils,
+        lending_operations::utils::{
+            check_reserve_matches_obligation, check_reserve_scope_prices_match,
+        },
+    },
     state::{
         DepositObligationCollateralAccounts, RedeemReserveCollateralAccounts,
         WithdrawObligationCollateralAccounts,
@@ -20,7 +25,7 @@ use crate::{
         FatAccountLoader, PROGRAM_VERSION,
     },
     xmsg, ExecuteObligationOrderResult, FixedTermRolloverResult, LendingAction, LendingError,
-    Obligation, ReferrerTokenState, Reserve, ReserveStatus,
+    Obligation, PriceStatusFlags, ReferrerTokenState, Reserve, ReserveStatus,
 };
 
 pub fn check_reserve_emergency_mode(reserve: &Reserve) -> Result<()> {
@@ -1016,5 +1021,63 @@ pub fn obligation_has_no_active_orders_check(obligation: &Obligation) -> Result<
         obligation.active_obligation_orders().next().is_none(),
         LendingError::ObligationHasActiveObligationOrders,
     );
+    Ok(())
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+pub fn check_reserves_match_obligation(
+    obligation: &AccountLoader<Obligation>,
+    named_reserves: &[&AccountLoader<Reserve>],
+    remaining_accounts: &[AccountInfo],
+) -> Result<()> {
+    let slot = Clock::get()?.slot;
+    let obligation = obligation.load()?;
+    if obligation
+        .last_update
+        .is_stale(slot, PriceStatusFlags::NONE)?
+    {
+        xmsg!("Obligation is stale and must be refreshed in the current slot");
+        return err!(LendingError::ObligationStale);
+    }
+    for (index, reserve) in named_reserves.iter().enumerate() {
+        let reserve_data = reserve.load()?;
+        check_reserve_matches_obligation(&reserve_data, reserve.key(), &obligation, slot)?;
+       
+        for other in &named_reserves[..index] {
+            let other_data = other.load()?;
+            let refreshed = |reserve: &Reserve| reserve.last_update.get_slot() == slot;
+            if refreshed(&reserve_data) && refreshed(&other_data) {
+                check_reserve_scope_prices_match(&reserve_data, &other_data)?;
+            }
+        }
+    }
+    for account in remaining_accounts {
+        let is_reserve = account.owner == &crate::ID
+            && account
+                .try_borrow_data()?
+                .starts_with(Reserve::DISCRIMINATOR);
+        let is_named = || {
+            named_reserves
+                .iter()
+                .any(|reserve| reserve.as_ref().key == account.key)
+        };
+        if is_reserve && !is_named() {
+            let reserve = FatAccountLoader::<Reserve>::try_from(account)?;
+            let reserve = reserve.load()?;
+            check_reserve_matches_obligation(&reserve, account.key(), &obligation, slot)?;
+        }
+    }
     Ok(())
 }

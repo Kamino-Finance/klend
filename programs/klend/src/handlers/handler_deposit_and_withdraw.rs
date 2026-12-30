@@ -5,13 +5,14 @@ use crate::{
     handler_refresh_obligation,
     handler_refresh_obligation_farms_for_reserve::*,
     handler_withdraw_obligation_collateral_and_redeem_reserve_collateral::{self, *},
-    lending_market::lending_operations,
+    lending_market::{lending_checks, lending_operations},
     refresh_farms,
     utils::{
         permissioning::{requires_permission_and_strip, PermissionedOp},
         Fraction,
     },
-    LendingError, LtvMaxWithdrawalCheck, MaxReservesAsCollateralCheck, ReserveFarmKind,
+    LendingError, LtvMaxWithdrawalCheck, MaxReservesAsCollateralCheck, PriceStatusFlags,
+    ReserveFarmKind,
 };
 
 pub fn process<'info>(
@@ -20,19 +21,41 @@ pub fn process<'info>(
     withdraw_collateral_amount: u64,
     final_max_reserves_as_collateral_check: MaxReservesAsCollateralCheck,
 ) -> Result<()> {
+    lending_checks::check_reserves_match_obligation(
+        &ctx.accounts.deposit_accounts.obligation,
+        &[
+            &ctx.accounts.deposit_accounts.reserve,
+            &ctx.accounts.withdraw_accounts.withdraw_reserve,
+        ],
+        ctx.remaining_accounts,
+    )?;
     require_neq!(
         ctx.accounts.deposit_accounts.reserve.key(),
         ctx.accounts.withdraw_accounts.withdraw_reserve.key(),
         LendingError::CannotUseSameReserve
     );
+    let clock = Clock::get()?;
+
     let initial_ltv = {
         let obligation = ctx.accounts.deposit_accounts.obligation.load()?;
+
        
         require_gt!(
             obligation.deposited_value(),
             Fraction::ZERO,
             LendingError::ObligationDepositsEmpty
         );
+
+       
+        if !obligation.is_active_borrows_empty() {
+            require!(
+                !obligation
+                    .last_update
+                    .is_stale(clock.slot, PriceStatusFlags::ALL_CHECKS)?,
+                LendingError::ObligationStale
+            );
+        }
+
         obligation.loan_to_value()
     };
 
@@ -61,8 +84,6 @@ pub fn process<'info>(
     };
 
     {
-        let clock = Clock::get()?;
-
         let lending_market = ctx.accounts.deposit_accounts.lending_market.load()?;
         let mut reserve = ctx.accounts.deposit_accounts.reserve.load_mut()?;
         lending_operations::refresh_reserve(
@@ -89,8 +110,6 @@ pub fn process<'info>(
     };
 
     {
-        let clock = Clock::get()?;
-
         let lending_market = ctx.accounts.withdraw_accounts.lending_market.load()?;
         let mut reserve = ctx.accounts.withdraw_accounts.withdraw_reserve.load_mut()?;
         lending_operations::refresh_reserve(

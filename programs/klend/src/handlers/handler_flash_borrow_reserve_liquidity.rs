@@ -5,7 +5,10 @@ use crate::{
     gen_signer_seeds,
     lending_market::{flash_ixs, lending_checks, lending_operations},
     state::{LendingMarket, Reserve},
-    utils::{seeds, token_transfer},
+    utils::{
+        permissioning::{check_permissions, PermissionedOp},
+        seeds, token_transfer,
+    },
     LendingAction, ReferrerTokenState,
 };
 
@@ -13,6 +16,14 @@ pub fn process(ctx: Context<FlashBorrowReserveLiquidity>, liquidity_amount: u64)
     lending_checks::flash_borrow_reserve_liquidity_checks(&ctx)?;
     let reserve = &mut ctx.accounts.reserve.load_mut()?;
     let lending_market = &ctx.accounts.lending_market.load()?;
+
+    check_permissions(
+        lending_market,
+        &[reserve],
+        PermissionedOp::FLASH_LOAN,
+        ctx.remaining_accounts.last(),
+    )?;
+
     let lending_market_key = ctx.accounts.lending_market.key();
     let authority_signer_seeds =
         gen_signer_seeds!(lending_market_key, lending_market.bump_seed as u8);

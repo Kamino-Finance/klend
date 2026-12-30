@@ -7,6 +7,7 @@ use super::handler_refresh_obligation_farms_for_reserve::*;
 use crate::{
     borrow_order_operations,
     handlers::{borrow_obligation_liquidity_process_impl, BorrowObligationLiquidity},
+    lending_market::lending_checks,
     refresh_farms,
     state::{obligation::Obligation, LendingMarket, Reserve},
     utils::{ctx_event_emitter, seeds},
@@ -20,6 +21,11 @@ pub fn process_v1<'info>(ctx: Context<'info, FillBorrowOrder<'info>>) -> Result<
 }
 
 pub fn process_v2<'info>(ctx: Context<'info, FillBorrowOrder<'info>>, order_idx: u8) -> Result<()> {
+    lending_checks::check_reserves_match_obligation(
+        &ctx.accounts.borrow_accounts.obligation,
+        &[&ctx.accounts.borrow_accounts.borrow_reserve],
+        ctx.remaining_accounts,
+    )?;
     process_impl(&ctx, usize::from(order_idx))?;
     refresh_farms!(
         ctx.accounts.borrow_accounts,

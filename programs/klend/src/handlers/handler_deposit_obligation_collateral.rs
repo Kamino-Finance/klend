@@ -21,6 +21,11 @@ pub fn process_v1(ctx: Context<DepositObligationCollateral>, collateral_amount: 
         ctx.accounts.deposit_reserve,
         ReserveFarmKind::Collateral
     );
+    lending_checks::check_reserves_match_obligation(
+        &ctx.accounts.obligation,
+        &[&ctx.accounts.deposit_reserve],
+        ctx.remaining_accounts,
+    )?;
     process_impl(
         ctx.accounts,
         collateral_amount,
@@ -32,6 +37,11 @@ pub fn process_v2(
     ctx: Context<DepositObligationCollateralV2>,
     collateral_amount: u64,
 ) -> Result<()> {
+    lending_checks::check_reserves_match_obligation(
+        &ctx.accounts.deposit_accounts.obligation,
+        &[&ctx.accounts.deposit_accounts.deposit_reserve],
+        ctx.remaining_accounts,
+    )?;
     process_impl(
         &ctx.accounts.deposit_accounts,
         collateral_amount,

@@ -13,6 +13,14 @@ use crate::{
 };
 
 pub fn process<'info>(ctx: Context<'info, RolloverFixedTermBorrow<'info>>) -> Result<()> {
+    lending_checks::check_reserves_match_obligation(
+        &ctx.accounts.rollover_accounts.obligation,
+        &[
+            &ctx.accounts.rollover_accounts.source_borrow_reserve,
+            &ctx.accounts.rollover_accounts.target_borrow_reserve,
+        ],
+        ctx.remaining_accounts,
+    )?;
     let needs_farms_refresh = process_impl(&ctx.accounts.rollover_accounts)?;
     if needs_farms_refresh {
         refresh_farms!(

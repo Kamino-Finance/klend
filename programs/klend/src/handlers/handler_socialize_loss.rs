@@ -3,7 +3,7 @@ use anchor_lang::{prelude::*, Accounts};
 use crate::{
     check_advance_nonce_ix_if_needed, check_refresh_ixs,
     handler_refresh_obligation_farms_for_reserve::*,
-    lending_market::lending_operations,
+    lending_market::{lending_checks, lending_operations},
     refresh_farms,
     state::{obligation::Obligation, LendingMarket, Reserve},
     utils::{seeds, FatAccountLoader},
@@ -34,10 +34,20 @@ use crate::{
 
 pub fn process_v1(ctx: Context<SocializeLoss>, liquidity_amount: u64) -> Result<()> {
     check_refresh_ixs!(ctx.accounts, ctx.accounts.reserve, ReserveFarmKind::Debt);
+    lending_checks::check_reserves_match_obligation(
+        &ctx.accounts.obligation,
+        &[&ctx.accounts.reserve],
+        ctx.remaining_accounts,
+    )?;
     process_impl(ctx.accounts, ctx.remaining_accounts, liquidity_amount)
 }
 
 pub fn process_v2(ctx: Context<SocializeLossV2>, liquidity_amount: u64) -> Result<()> {
+    lending_checks::check_reserves_match_obligation(
+        &ctx.accounts.socialize_loss_accounts.obligation,
+        &[&ctx.accounts.socialize_loss_accounts.reserve],
+        ctx.remaining_accounts,
+    )?;
     process_impl(
         &ctx.accounts.socialize_loss_accounts,
         ctx.remaining_accounts,

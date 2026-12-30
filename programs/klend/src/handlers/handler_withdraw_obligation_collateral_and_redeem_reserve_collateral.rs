@@ -24,6 +24,11 @@ pub fn process_v1(
         ctx.accounts.withdraw_reserve,
         ReserveFarmKind::Collateral
     );
+    lending_checks::check_reserves_match_obligation(
+        &ctx.accounts.obligation,
+        &[&ctx.accounts.withdraw_reserve],
+        ctx.remaining_accounts,
+    )?;
 
     let _ = process_impl(
         ctx.accounts,
@@ -38,6 +43,11 @@ pub fn process_v2(
     ctx: Context<WithdrawObligationCollateralAndRedeemReserveCollateralV2>,
     collateral_amount: u64,
 ) -> Result<()> {
+    lending_checks::check_reserves_match_obligation(
+        &ctx.accounts.withdraw_accounts.obligation,
+        &[&ctx.accounts.withdraw_accounts.withdraw_reserve],
+        ctx.remaining_accounts,
+    )?;
     process_impl(
         &ctx.accounts.withdraw_accounts,
         collateral_amount,

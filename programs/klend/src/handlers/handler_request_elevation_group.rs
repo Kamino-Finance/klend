@@ -7,6 +7,11 @@ use crate::{
 };
 
 pub fn process(ctx: Context<RequestElevationGroup>, new_elevation_group: u8) -> Result<()> {
+    lending_checks::check_reserves_match_obligation(
+        &ctx.accounts.obligation,
+        &[],
+        ctx.remaining_accounts,
+    )?;
     let obligation = &mut ctx.accounts.obligation.load_mut()?;
     let lending_market = ctx.accounts.lending_market.load()?;
     let clock = Clock::get()?;

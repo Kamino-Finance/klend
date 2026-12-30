@@ -26,6 +26,11 @@ pub fn process_v1<'info>(
         ctx.accounts.borrow_reserve,
         ReserveFarmKind::Debt
     );
+    lending_checks::check_reserves_match_obligation(
+        &ctx.accounts.obligation,
+        &[&ctx.accounts.borrow_reserve],
+        ctx.remaining_accounts,
+    )?;
     borrow_obligation_liquidity_process_impl(
         ctx.accounts,
         ctx.remaining_accounts,
@@ -38,6 +43,11 @@ pub fn process_v2<'info>(
     ctx: Context<'info, BorrowObligationLiquidityV2<'info>>,
     liquidity_amount: u64,
 ) -> Result<()> {
+    lending_checks::check_reserves_match_obligation(
+        &ctx.accounts.borrow_accounts.obligation,
+        &[&ctx.accounts.borrow_accounts.borrow_reserve],
+        ctx.remaining_accounts,
+    )?;
     borrow_obligation_liquidity_process_impl(
         &ctx.accounts.borrow_accounts,
         ctx.remaining_accounts,

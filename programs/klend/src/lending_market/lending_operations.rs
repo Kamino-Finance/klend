@@ -1,6 +1,7 @@
 use std::{
     cell::RefMut,
     cmp::min,
+    collections::BTreeMap,
     mem::size_of,
     ops::{Add, Deref},
 };
@@ -40,8 +41,8 @@ use crate::{
         accounts::is_default_array,
         consts::{MAX_DEBT_TERM_SECONDS, MAX_DELEVERAGING_BPS_PER_DAY, NO_DELEVERAGING_MARKER},
         seeds::pda,
-        AnyAccountLoader, BigFraction, Fraction, GetPriceResult, IterExt, ELEVATION_GROUP_NONE,
-        MAX_TEN_POW_EXPONENT, PROGRAM_VERSION, SECONDS_PER_YEAR,
+        AnyAccountLoader, BigFraction, Fraction, GetPriceResult, IterExt, SavedScopePrices,
+        ELEVATION_GROUP_NONE, MAX_TEN_POW_EXPONENT, PROGRAM_VERSION, SECONDS_PER_YEAR,
     },
     withdraw_ticket::WithdrawTicket,
     xmsg, AllowedRolloverTime, BorrowSize, DepositLiquidityResult, ElevationGroup,
@@ -121,12 +122,14 @@ pub(crate) fn refresh_reserve_with_price_update(
         price,
         status,
         timestamp,
+        scope_chain_prices,
     }) = price
     {
        
 
         reserve.liquidity.set_market_price(price);
         reserve.liquidity.market_price_last_updated_ts = timestamp;
+        reserve.liquidity.scope_chain_prices = scope_chain_prices;
 
         Some(status)
     } else if reserve.last_update.get_slot() == clock.slot {
@@ -375,11 +378,34 @@ pub fn deposit_obligation_collateral(
         return err!(LendingError::InvalidAmount);
     }
 
+   
+   
+   
+    let required_price_status = if obligation.is_active_borrows_empty()
+        || obligation
+            .find_collateral_index_in_deposits(deposit_reserve_pk)
+            .is_some()
+    {
+        PriceStatusFlags::NONE
+    } else {
+        PriceStatusFlags::LIQUIDATION_CHECKS
+    };
+
     if deposit_reserve
         .last_update
         .is_stale(slot, PriceStatusFlags::NONE)?
     {
         xmsg!("Deposit reserve is stale and must be refreshed in the current slot");
+        return err!(LendingError::ReserveStale);
+    }
+    if deposit_reserve
+        .last_update
+        .is_stale(slot, required_price_status)?
+    {
+        xmsg!(
+            "Deposit reserve has no price that liquidation can use, price status: {:08b}",
+            deposit_reserve.last_update.get_price_status().0
+        );
         return err!(LendingError::ReserveStale);
     }
 
@@ -882,8 +908,6 @@ where
     T: AnyAccountLoader<'info, Reserve>,
     U: AnyAccountLoader<'info, ReferrerTokenState>,
 {
-   
-   
     check_obligation_fully_refreshed_and_not_null(obligation, clock.slot)?;
 
    
@@ -1227,6 +1251,7 @@ pub fn rollover_borrow_into_different_reserve(
 
 
 
+
 #[allow(clippy::too_many_arguments)]
 fn check_rollover_possible(
     market: &LendingMarket,
@@ -1260,6 +1285,16 @@ fn check_rollover_possible(
             "Target reserve borrow factor ({}) is different from source reserve's ({})",
             target_reserve.config.borrow_factor_pct,
             source_reserve.config.borrow_factor_pct
+        );
+        return err!(LendingError::ObligationBorrowRolloverTargetReserveMismatch);
+    }
+
+   
+    if target_reserve.liquidity.market_price_sf != source_reserve.liquidity.market_price_sf {
+        xmsg!(
+            "Target reserve price ({}) is different from source reserve's ({})",
+            target_reserve.liquidity.get_market_price().to_display(),
+            source_reserve.liquidity.get_market_price().to_display()
         );
         return err!(LendingError::ObligationBorrowRolloverTargetReserveMismatch);
     }
@@ -1629,6 +1664,34 @@ where
     Ok(())
 }
 
+
+pub fn check_scope_prices_coherent<'info, T: AnyAccountLoader<'info, Reserve>>(
+    deposit_reserves: impl Iterator<Item = T>,
+    borrow_reserves: impl Iterator<Item = T>,
+) -> Result<()> {
+    let mut prices = BTreeMap::new();
+    for reserve in deposit_reserves.chain(borrow_reserves) {
+        let reserve = reserve.get()?;
+        if reserve.last_update.get_price_status().is_empty() {
+            continue;
+        }
+        for reading in reserve.scope_readings() {
+            let known_price = *prices.entry(reading.entry).or_insert(reading.price);
+            if known_price != reading.price {
+                xmsg!(
+                    "Reserve of token=[{}] read Scope entry {} at {:?}, another reserve at {:?}",
+                    reserve.config.token_info.symbol(),
+                    reading.entry.index,
+                    reading.price,
+                    known_price,
+                );
+                return err!(LendingError::ScopePricesNotCoherent);
+            }
+        }
+    }
+    Ok(())
+}
+
 pub fn refresh_obligation_deposits<'info, T>(
     obligation: &mut Obligation,
     lending_market: &LendingMarket,
@@ -1724,6 +1787,7 @@ where
         let market_value_f =
             calculate_obligation_collateral_market_value(&deposit_reserve, deposit);
         deposit.set_market_value(market_value_f);
+        deposit.scope_prices = SavedScopePrices::new(&deposit_reserve);
 
         let (coll_ltv_pct, coll_liquidation_threshold_pct) =
             get_max_ltv_and_liquidation_threshold(&deposit_reserve, elevation_group);
@@ -1819,6 +1883,8 @@ where
 
         let cumulative_borrow_rate_bf =
             BigFraction::from(borrow_reserve.liquidity.cumulative_borrow_rate_bsf);
+
+        borrow.scope_prices = SavedScopePrices::new(borrow_reserve);
 
         let previous_borrowed_amount_f = borrow.borrowed_amount();
 
@@ -1943,8 +2009,8 @@ pub fn refresh_obligation<'info, T, U>(
     obligation: &mut Obligation,
     lending_market: &LendingMarket,
     clock: &Clock,
-    mut deposit_reserves_iter: impl Iterator<Item = T>,
-    mut borrow_reserves_iter: impl Iterator<Item = T>,
+    deposit_reserves_iter: impl Iterator<Item = T> + Clone,
+    borrow_reserves_iter: impl Iterator<Item = T> + Clone,
     mut referrer_token_states_iter: impl Iterator<Item = U>,
 ) -> Result<()>
 where
@@ -1970,7 +2036,7 @@ where
         lending_market,
         clock,
         elevation_group,
-        &mut borrow_reserves_iter,
+        borrow_reserves_iter.clone(),
         &mut referrer_token_states_iter,
     )?;
 
@@ -1988,9 +2054,11 @@ where
         lending_market,
         slot,
         elevation_group,
-        &mut deposit_reserves_iter,
+        deposit_reserves_iter.clone(),
         borrowed_amount_in_elevation_group,
     )?;
+
+    check_scope_prices_coherent(deposit_reserves_iter, borrow_reserves_iter)?;
 
     obligation.set_borrowed_assets_market_value(borrowed_assets_market_value_f);
 
@@ -2049,6 +2117,9 @@ where
         LendingError::ObligationDepositsEmpty
     );
     let initial_ltv = obligation.loan_to_value();
+    let initial_prices_checked = !obligation
+        .last_update
+        .is_stale(clock.slot, PriceStatusFlags::ALL_CHECKS)?;
 
     let repay_reserve_key = repay_reserve.get_pubkey();
     let withdraw_reserve_key = withdraw_reserve.get_pubkey();
@@ -2067,6 +2138,13 @@ where
         lending_market,
         deposit_reserves_iter.clone(),
     )?;
+
+   
+   
+    require!(
+        initial_prices_checked || obligation.is_active_borrows_empty(),
+        LendingError::ObligationStale
+    );
 
     let was_full_repay = obligation
         .find_liquidity_index_in_borrows(repay_reserve_key)
@@ -2260,6 +2338,7 @@ where
         lending_market.max_liquidatable_debt_market_value_at_once
     );
     let current_timestamp = u64::try_from(clock.unix_timestamp).unwrap();
+
    
     let repay_reserve_ref = repay_reserve.get()?;
     let withdraw_reserve_ref = withdraw_reserve.get()?;
@@ -2443,6 +2522,7 @@ where
         obligation,
         clock.slot,
     )?;
+
     if obligation.deposited_value().is_zero() {
         xmsg!("Cannot execute obligation order without any deposit");
         return err!(LendingError::ObligationDepositsEmpty);
@@ -3637,6 +3717,73 @@ pub mod utils {
             .liquidity_amount_to_market_value(liquidity_amount)
     }
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+    pub(crate) fn check_reserve_matches_obligation(
+        reserve: &Reserve,
+        reserve_pk: Pubkey,
+        obligation: &Obligation,
+        slot: Slot,
+    ) -> Result<()> {
+        let deposit = obligation
+            .find_collateral_index_in_deposits(reserve_pk)
+            .map(|index| &obligation.deposits[index]);
+        let borrow = obligation
+            .find_liquidity_index_in_borrows(reserve_pk)
+            .map(|index| &obligation.borrows[index]);
+        if let Some(deposit) = deposit {
+            require_eq!(
+                calculate_obligation_collateral_market_value(reserve, deposit),
+                deposit.market_value(),
+                LendingError::ObligationStale
+            );
+        }
+        if let Some(borrow) = borrow {
+            require_eq!(
+                calculate_obligation_liquidity_market_value(reserve, borrow),
+                borrow.market_value(),
+                LendingError::ObligationStale
+            );
+        }
+        if deposit.is_some() || borrow.is_some() {
+            require!(
+                reserve
+                    .last_update
+                    .get_price_status()
+                    .contains(obligation.last_update.get_price_status()),
+                LendingError::ObligationStale
+            );
+        }
+        if reserve.last_update.get_slot() != slot {
+            return Ok(());
+        }
+        let own_prices = deposit
+            .map(|deposit| &deposit.scope_prices)
+            .or(borrow.map(|borrow| &borrow.scope_prices));
+        if own_prices == Some(&SavedScopePrices::new(reserve)) {
+            return Ok(());
+        }
+        let deposits = obligation.active_deposits();
+        let borrows = obligation.active_borrows();
+        check_scope_prices_match(
+            reserve,
+            deposits
+                .map(|deposit| &deposit.scope_prices)
+                .chain(borrows.map(|borrow| &borrow.scope_prices)),
+        )
+    }
+
     pub(crate) fn calculate_obligation_collateral_market_value(
         deposit_reserve: &Reserve,
         deposit: &ObligationCollateral,
@@ -4175,6 +4322,37 @@ pub mod utils {
         check_elevation_group_borrowing_enabled(market, obligation)?;
         check_non_elevation_group_borrowing_enabled(obligation)?;
 
+        Ok(())
+    }
+
+
+    pub(crate) fn check_reserve_scope_prices_match(
+        first: &Reserve,
+        second: &Reserve,
+    ) -> Result<()> {
+        check_scope_prices_match(first, std::iter::once(&SavedScopePrices::new(second)))
+    }
+
+    fn check_scope_prices_match<'a>(
+        reserve: &Reserve,
+        saved_prices: impl Iterator<Item = &'a SavedScopePrices>,
+    ) -> Result<()> {
+        if reserve.last_update.get_price_status().is_empty() {
+            return Ok(());
+        }
+        for saved in saved_prices {
+            for reading in reserve.scope_readings() {
+                if !saved.is_coherent_with(&reading) {
+                    xmsg!(
+                        "Reserve of token=[{}] read Scope entry {} at {:?}, another reserve at another price",
+                        reserve.config.token_info.symbol(),
+                        reading.entry.index,
+                        reading.price,
+                    );
+                    return err!(LendingError::ScopePricesNotCoherent);
+                }
+            }
+        }
         Ok(())
     }
 

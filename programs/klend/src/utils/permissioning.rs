@@ -15,6 +15,9 @@ bitflags! {
         const BORROW =     1 << 1;
         const LIQUIDATE =  1 << 2;
        
+       
+        const FLASH_LOAN = 1 << 3;
+       
 
         const NONE = 0;
     }
